@@ -103,7 +103,9 @@ describe('StudentAssignments', () => {
     expect(screen.queryByRole('navigation', { name: '问诊阶段' })).not.toBeInTheDocument()
     expect(screen.queryByText('标准化患者在线')).not.toBeInTheDocument()
     expect(screen.queryByText(/条记录/)).not.toBeInTheDocument()
-    expect(screen.getByPlaceholderText('输入你想向患者了解的问题…')).toBeInTheDocument()
+    const questionInput = screen.getByPlaceholderText('输入你想向患者了解的问题…')
+    expect(questionInput).toBeInTheDocument()
+    await waitFor(() => expect(questionInput).toHaveFocus())
     expect(screen.getByText('病例编辑')).toBeInTheDocument()
     const basicInformation = screen.getByRole('region', { name: '基本信息' })
     expect(basicInformation).toHaveTextContent('患者化名陈女士')
@@ -116,6 +118,7 @@ describe('StudentAssignments', () => {
     Object.defineProperty(conversation, 'scrollHeight', { configurable: true, value: 500 })
     fireEvent.change(screen.getByLabelText('向患者提问'), { target: { value: '有多久了？' } })
     fireEvent.click(screen.getByRole('button', { name: '发送问题' }))
+    questionInput.blur()
 
     const outgoingMessage = await screen.findByText('有多久了？')
     const thinking = screen.getByRole('status')
@@ -138,6 +141,7 @@ describe('StudentAssignments', () => {
       )
     })
     await waitFor(() => expect(screen.getByText('差不多三年。')).toBeInTheDocument())
+    await waitFor(() => expect(questionInput).toHaveFocus())
     expect(fetchMock).toHaveBeenCalled()
   })
 

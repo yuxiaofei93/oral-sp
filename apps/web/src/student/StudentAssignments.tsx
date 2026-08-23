@@ -116,6 +116,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
   const [feedbackBusy, setFeedbackBusy] = useState(false)
   const [error, setError] = useState('')
   const conversationRef = useRef<HTMLDivElement>(null)
+  const questionInputRef = useRef<HTMLInputElement>(null)
   const draftRef = useRef(initialCaseDraft)
   const localRevisionRef = useRef(0)
   const savedRevisionRef = useRef(0)
@@ -148,6 +149,11 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
     if (!conversation) return
     conversation.scrollTop = conversation.scrollHeight
   }, [session.messages.length, pendingQuestion])
+
+  useEffect(() => {
+    if (session.status !== 'active' || questionBusy || physicalExamOpen) return
+    questionInputRef.current?.focus()
+  }, [physicalExamOpen, questionBusy, session.status])
 
   async function persistLatestDraft(): Promise<boolean> {
     if (session.status !== 'active') return true
@@ -423,6 +429,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
               <div>
                 <input
                   id="patient-question"
+                  ref={questionInputRef}
                   value={question}
                   disabled={questionBusy}
                   onChange={(event) => {
