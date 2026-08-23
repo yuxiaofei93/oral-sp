@@ -130,8 +130,10 @@ describe('CaseEditor', () => {
     expect(screen.queryByRole('link', { name: /评分规则/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '保存并继续' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '保存全部修改' })).not.toBeInTheDocument()
-    const publishButton = screen.getByRole('button', { name: '发布病例' })
-    expect(publishButton.closest('.case-editor__header')).not.toBeNull()
+    const saveButton = screen.getByRole('button', { name: '保存病例' })
+    expect(saveButton.closest('.case-editor__floating-save')).not.toBeNull()
+    expect(saveButton.closest('.case-editor__header')).toBeNull()
+    expect(screen.queryByRole('button', { name: '发布病例' })).not.toBeInTheDocument()
     expect(screen.queryByLabelText('难度')).not.toBeInTheDocument()
     expect(screen.getByLabelText('化名')).toBeInTheDocument()
     expect(screen.queryByLabelText('性格与配合程度')).not.toBeInTheDocument()
@@ -316,9 +318,9 @@ describe('CaseEditor', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 
-  it('saves all pending changes before publishing and returns to the case list', async () => {
+  it('manually saves pending changes without publishing or leaving the editor', async () => {
     const requestOrder: string[] = []
-    const onClose = vi.fn(() => requestOrder.push('close'))
+    const onClose = vi.fn()
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = String(input)
       if (url.endsWith('/csrf/')) {
@@ -335,18 +337,6 @@ describe('CaseEditor', () => {
           ),
         )
       }
-      if (url.endsWith('/publish/')) {
-        requestOrder.push('publish')
-        return Promise.resolve(new Response(JSON.stringify({
-          created: true,
-          version: {
-            id: 'version-1',
-            version_number: 1,
-            published_at: '2026-08-04T00:02:00Z',
-            content_hash: 'hash',
-          },
-        }), { status: 201 }))
-      }
       return Promise.reject(new Error(`unexpected request: ${url}`))
     })
 
@@ -354,9 +344,10 @@ describe('CaseEditor', () => {
     fireEvent.change(screen.getByLabelText('病例名称（仅教师可见）'), {
       target: { value: '更新后的病例名称' },
     })
-    fireEvent.click(screen.getByRole('button', { name: '发布病例' }))
+    fireEvent.click(screen.getByRole('button', { name: '保存病例' }))
 
-    await waitFor(() => expect(requestOrder).toEqual(['save', 'publish', 'close']))
-    expect(onClose).toHaveBeenCalledOnce()
+    await waitFor(() => expect(requestOrder).toEqual(['save']))
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.queryByText('正在保存…')).not.toBeInTheDocument()
   })
 })

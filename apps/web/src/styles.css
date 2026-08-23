@@ -2408,13 +2408,27 @@ h1 {
   margin-top: 16px;
 }
 
-.case-editor__actions {
+.case-editor {
+  padding-bottom: 112px;
+}
+
+.case-editor__floating-save {
+  position: fixed;
+  right: clamp(16px, 4vw, 48px);
+  bottom: 24px;
+  z-index: 40;
   display: flex;
   align-items: center;
   gap: 16px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid rgb(25 80 71 / 16%);
+  border-radius: 16px;
+  background: rgb(255 255 255 / 94%);
+  box-shadow: 0 14px 36px rgb(32 79 70 / 18%);
+  backdrop-filter: blur(12px);
 }
 
-.case-editor__actions .save-state {
+.case-editor__floating-save .save-state {
   text-align: right;
 }
 
@@ -2615,13 +2629,11 @@ h1 {
     grid-column: auto;
   }
 
-  .case-editor__actions {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .case-editor__actions .save-state {
-    text-align: left;
+  .case-editor__floating-save {
+    right: 14px;
+    bottom: 14px;
+    left: 14px;
+    justify-content: space-between;
   }
 
   .case-list__meta {

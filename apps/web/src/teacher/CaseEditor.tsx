@@ -5,7 +5,6 @@ import {
   CaseDraft,
   CaseFact,
   deletePhysicalExamAsset,
-  publishCase,
   saveCaseDraft,
   uploadPhysicalExamAsset,
 } from '../api/client'
@@ -71,7 +70,7 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
   const [draft, setDraft] = useState(initialDraft)
   const [revision, setRevision] = useState(0)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved')
-  const [publishing, setPublishing] = useState(false)
+  const [manualSaving, setManualSaving] = useState(false)
   const [mediaBusy, setMediaBusy] = useState(false)
   const [mediaConfirmed, setMediaConfirmed] = useState(false)
   const [error, setError] = useState('')
@@ -256,21 +255,14 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
     if (await persistLatestDraft()) onClose()
   }
 
-  async function handlePublish() {
+  async function handleSave() {
     clearAutoSaveTimer()
-    setPublishing(true)
+    setManualSaving(true)
     setError('')
-    if (!(await persistLatestDraft())) {
-      setPublishing(false)
-      return
-    }
     try {
-      await publishCase(draftRef.current.case_id)
-      onClose()
-    } catch (requestError: unknown) {
-      setError(requestError instanceof ApiError ? requestError.message : '发布失败，请稍后重试。')
+      await persistLatestDraft()
     } finally {
-      setPublishing(false)
+      setManualSaving(false)
     }
   }
 
@@ -342,8 +334,8 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
     }
   }
 
-  const saveStateText = publishing
-    ? '正在发布…'
+  const saveStateText = manualSaving
+    ? '正在保存…'
     : saveStatus === 'saving'
       ? '正在自动保存…'
       : saveStatus === 'dirty'
@@ -362,15 +354,16 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
           <p className="eyebrow">{draft.case_code} · 草稿</p>
           <h2 id="case-editor-title">{draft.title_internal}</h2>
         </div>
-        <div className="case-editor__actions">
-          <span className="save-state" aria-live="polite">{saveStateText}</span>
-          <button className="button" type="button" onClick={handlePublish} disabled={publishing}>
-            {publishing ? '正在发布…' : '发布病例'}
-          </button>
-        </div>
       </header>
 
       {error && <p className="form-error editor-error">{error}</p>}
+
+      <div className="case-editor__floating-save">
+        <span className="save-state" aria-live="polite">{saveStateText}</span>
+        <button className="button" type="button" onClick={() => void handleSave()} disabled={manualSaving}>
+          {manualSaving ? '正在保存…' : '保存病例'}
+        </button>
+      </div>
 
       <div className="case-editor__layout">
         <nav className="editor-steps" aria-label="病例编辑导航">

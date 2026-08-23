@@ -108,8 +108,9 @@ describe('TeacherCases', () => {
     expect(screen.getByRole('heading', { name: '未命名病例' })).toBeInTheDocument()
   })
 
-  it('returns to and refreshes the case list after publishing', async () => {
+  it('stays in the editor after manually saving a case', async () => {
     let listRequests = 0
+    let saveRequests = 0
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = String(input)
       if (url.endsWith('/teacher/cases/') && !init?.method) {
@@ -124,40 +125,37 @@ describe('TeacherCases', () => {
             title_internal: '未命名病例',
             updated_at: '2026-08-08T00:00:00Z',
           },
-          latest_published: listRequests > 1 ? {
-            id: 'version-1',
-            version_number: 1,
-            published_at: '2026-08-08T00:01:00Z',
-          } : null,
+          latest_published: null,
         }]), { status: 200 }))
       }
-      if (url.endsWith('/teacher/cases/case-1/draft/')) {
+      if (url.endsWith('/teacher/cases/case-1/draft/') && !init?.method) {
         return Promise.resolve(new Response(JSON.stringify(createdDraft), { status: 200 }))
       }
       if (url.endsWith('/csrf/')) {
         return Promise.resolve(new Response('{"csrf_token":"case-csrf"}', { status: 200 }))
       }
-      if (url.endsWith('/teacher/cases/case-1/publish/')) {
-        expect(init?.method).toBe('POST')
+      if (url.endsWith('/teacher/cases/case-1/draft/') && init?.method === 'PATCH') {
+        saveRequests += 1
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>
         return Promise.resolve(new Response(JSON.stringify({
-          created: true,
-          version: {
-            id: 'version-1',
-            version_number: 1,
-            published_at: '2026-08-08T00:01:00Z',
-            content_hash: 'hash',
-          },
-        }), { status: 201 }))
+          ...createdDraft,
+          ...body,
+          updated_at: '2026-08-08T00:01:00Z',
+        }), { status: 200 }))
       }
       return Promise.reject(new Error(`unexpected request: ${url}`))
     })
 
     render(<TeacherCases />)
     fireEvent.click(await screen.findByRole('button', { name: '编辑病例' }))
-    fireEvent.click(await screen.findByRole('button', { name: '发布病例' }))
+    fireEvent.change(await screen.findByLabelText('病例名称（仅教师可见）'), {
+      target: { value: '保存后的病例' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '保存病例' }))
 
-    expect(await screen.findByRole('heading', { name: '病例库' })).toBeInTheDocument()
-    expect(await screen.findByText('已发布 v1')).toBeInTheDocument()
-    expect(listRequests).toBe(2)
+    await waitFor(() => expect(saveRequests).toBe(1))
+    expect(screen.getByRole('heading', { name: '保存后的病例' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '病例库' })).not.toBeInTheDocument()
+    expect(listRequests).toBe(1)
   })
 })
