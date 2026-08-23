@@ -116,15 +116,18 @@ describe('CaseEditor', () => {
     expect(physicalExamHeading.closest('.editor-card')).not.toBe(
       patientFollowUpHeading.closest('.editor-card'),
     )
-    expect(screen.getByRole('heading', { name: '辅助检查资料（0）' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '诊断规则（0）' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '评分规则（0）' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /辅助检查资料/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /诊断规则/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /评分规则/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: '发布前检查' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /基础信息/ })).toHaveAttribute('href', '#basic-info')
     expect(screen.getByRole('link', { name: /患者表达风格/ })).toHaveAttribute('href', '#patient-prompt')
     expect(screen.getByRole('link', { name: /病情信息/ })).toHaveAttribute('href', '#patient-facts')
     expect(screen.getByRole('link', { name: /口腔体格检查/ })).toHaveAttribute('href', '#physical-exam')
     expect(screen.getByRole('link', { name: /检查后患者提问/ })).toHaveAttribute('href', '#patient-follow-up')
+    expect(screen.queryByRole('link', { name: /辅助检查资料/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /诊断规则/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /评分规则/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '保存并继续' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '保存全部修改' })).not.toBeInTheDocument()
     const publishButton = screen.getByRole('button', { name: '发布病例' })
@@ -217,7 +220,6 @@ describe('CaseEditor', () => {
                   patient_expression: ['该字段不能为空。'],
                 },
               ],
-              tests: [{ name: ['该字段不能为空。'] }],
             }),
             { status: 400 },
           ),
@@ -228,10 +230,9 @@ describe('CaseEditor', () => {
 
     render(<CaseEditor initialDraft={draft} onClose={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: '添加事实信息点' }))
-    fireEvent.click(screen.getByRole('button', { name: '添加检查' }))
 
     expect(await screen.findByText(
-      '病情信息 1 / 内容：该字段不能为空。；辅助检查资料 1 / 检查名称：该字段不能为空。',
+      '病情信息 1 / 内容：该字段不能为空。',
       {},
       { timeout: 2000 },
     )).toBeInTheDocument()

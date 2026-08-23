@@ -4,12 +4,9 @@ import {
   ApiError,
   CaseDraft,
   CaseFact,
-  CaseTest,
   deletePhysicalExamAsset,
-  DiagnosisRule,
   publishCase,
   saveCaseDraft,
-  ScoringItem,
   uploadPhysicalExamAsset,
 } from '../api/client'
 
@@ -19,9 +16,6 @@ const editorSections = [
   { id: 'patient-facts', label: '病情信息' },
   { id: 'physical-exam', label: '口腔体格检查' },
   { id: 'patient-follow-up', label: '检查后患者提问' },
-  { id: 'case-tests', label: '辅助检查资料' },
-  { id: 'diagnosis-rules', label: '诊断规则' },
-  { id: 'scoring-rules', label: '评分规则' },
 ]
 
 const AUTO_SAVE_DELAY_MS = 500
@@ -49,50 +43,6 @@ const emptyFact = (facts: CaseFact[]): CaseFact => {
   }
 }
 
-const emptyTest = (order: number): CaseTest => ({
-  code: `test.${order + 1}`,
-  name: '',
-  category: '',
-  student_description: '',
-  result_text: '',
-  teacher_interpretation: '',
-  release_stage: 'test_results',
-  requires_request: true,
-  prerequisite_code: '',
-  display_order: order,
-})
-
-const emptyDiagnosis = (order: number): DiagnosisRule => ({
-  diagnosis_type: 'differential',
-  name: '',
-  aliases: [],
-  supporting_evidence: [],
-  opposing_evidence: [],
-  is_required: true,
-  display_order: order,
-})
-
-const emptyScoringItem = (order: number): ScoringItem => ({
-  code: `score.${order + 1}`,
-  dimension: 'history',
-  label: '',
-  description: '',
-  max_score: '1.00',
-  evaluation_method: 'rule',
-  matching_config: { source: 'history_facts', fact_codes: [] },
-  student_feedback: '',
-  teacher_notes: '',
-  is_student_visible: true,
-  display_order: order,
-})
-
-function commaList(value: string): string[] {
-  return value
-    .split(/[,，、;；\n]/)
-    .map((item) => item.trim())
-    .filter(Boolean)
-}
-
 function moveStringItem(items: string[], index: number, offset: number): string[] {
   const target = index + offset
   if (target < 0 || target >= items.length) return items
@@ -101,32 +51,6 @@ function moveStringItem(items: string[], index: number, offset: number): string[
   updated[index] = updated[target]
   updated[target] = current
   return updated
-}
-
-function DelimitedListInput({
-  value,
-  onChange,
-}: {
-  value: string[]
-  onChange: (value: string[]) => void
-}) {
-  const [text, setText] = useState(value.join('，'))
-
-  useEffect(() => {
-    setText(value.join('，'))
-  }, [value])
-
-  return (
-    <input
-      value={text}
-      onChange={(event) => setText(event.target.value)}
-      onBlur={() => {
-        const normalized = commaList(text)
-        setText(normalized.join('，'))
-        onChange(normalized)
-      }}
-    />
-  )
 }
 
 function EditorCard({ id, title, children }: { id: string; title: string; children: ReactNode }) {
@@ -758,102 +682,6 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
             </div>
           </EditorCard>
 
-          <EditorCard id="case-tests" title={`辅助检查资料（${draft.tests.length}）`}>
-            <p className="section-help">配置影像学、实验室检查等需要学生在检查计划中选择的项目。</p>
-            <div className="repeat-list">
-              {draft.tests.map((test, index) => (
-                <article className="repeat-item" key={test.id ?? `test-${index}`}>
-                  <div className="repeat-item__header">
-                    <strong>检查 {index + 1}</strong>
-                    <button type="button" onClick={() => setField('tests', draft.tests.filter((_, itemIndex) => itemIndex !== index))}>删除</button>
-                  </div>
-                  <div className="form-grid">
-                    <label>检查编码<input value={test.code} onChange={(event) => setField('tests', draft.tests.map((item, itemIndex) => itemIndex === index ? { ...item, code: event.target.value } : item))} /></label>
-                    <label>检查名称<input value={test.name} onChange={(event) => setField('tests', draft.tests.map((item, itemIndex) => itemIndex === index ? { ...item, name: event.target.value } : item))} /></label>
-                    <label className="form-grid__wide">向学生释放的结果<textarea rows={3} value={test.result_text} onChange={(event) => setField('tests', draft.tests.map((item, itemIndex) => itemIndex === index ? { ...item, result_text: event.target.value } : item))} /></label>
-                    <label className="form-grid__wide">教师标准解读<textarea rows={3} value={test.teacher_interpretation} onChange={(event) => setField('tests', draft.tests.map((item, itemIndex) => itemIndex === index ? { ...item, teacher_interpretation: event.target.value } : item))} /></label>
-                  </div>
-                </article>
-              ))}
-            </div>
-            <button className="button button--secondary" type="button" onClick={() => setField('tests', [...draft.tests, emptyTest(draft.tests.length)])}>添加检查</button>
-          </EditorCard>
-
-          <EditorCard id="diagnosis-rules" title={`诊断规则（${draft.diagnosis_rules.length}）`}>
-            <div className="repeat-list">
-              {draft.diagnosis_rules.map((rule, index) => (
-                <article className="repeat-item" key={rule.id ?? `diagnosis-${index}`}>
-                  <div className="repeat-item__header"><strong>诊断 {index + 1}</strong><button type="button" onClick={() => setField('diagnosis_rules', draft.diagnosis_rules.filter((_, itemIndex) => itemIndex !== index))}>删除</button></div>
-                  <div className="form-grid">
-                    <label>类型<select value={rule.diagnosis_type} onChange={(event) => setField('diagnosis_rules', draft.diagnosis_rules.map((item, itemIndex) => itemIndex === index ? { ...item, diagnosis_type: event.target.value } : item))}><option value="initial">初步诊断</option><option value="differential">鉴别诊断</option><option value="final">最终诊断</option></select></label>
-                    <label>诊断名称<input value={rule.name} onChange={(event) => setField('diagnosis_rules', draft.diagnosis_rules.map((item, itemIndex) => itemIndex === index ? { ...item, name: event.target.value } : item))} /></label>
-                    <label>可接受同义词<DelimitedListInput value={rule.aliases} onChange={(value) => setField('diagnosis_rules', draft.diagnosis_rules.map((item, itemIndex) => itemIndex === index ? { ...item, aliases: value } : item))} /></label>
-                    <label>支持证据<DelimitedListInput value={rule.supporting_evidence} onChange={(value) => setField('diagnosis_rules', draft.diagnosis_rules.map((item, itemIndex) => itemIndex === index ? { ...item, supporting_evidence: value } : item))} /></label>
-                  </div>
-                </article>
-              ))}
-            </div>
-            <button className="button button--secondary" type="button" onClick={() => setField('diagnosis_rules', [...draft.diagnosis_rules, emptyDiagnosis(draft.diagnosis_rules.length)])}>添加诊断规则</button>
-          </EditorCard>
-
-          <EditorCard id="scoring-rules" title={`评分规则（${draft.scoring_items.length}）`}>
-            <div className="repeat-list">
-              {draft.scoring_items.map((item, index) => (
-                <article className="repeat-item" key={item.id ?? `score-${index}`}>
-                  <div className="repeat-item__header"><strong>评分项 {index + 1}</strong><button type="button" onClick={() => setField('scoring_items', draft.scoring_items.filter((_, itemIndex) => itemIndex !== index))}>删除</button></div>
-                  <div className="form-grid">
-                    <label>评分编码<input value={item.code} onChange={(event) => setField('scoring_items', draft.scoring_items.map((score, itemIndex) => itemIndex === index ? { ...score, code: event.target.value } : score))} /></label>
-                    <label>评分名称<input value={item.label} onChange={(event) => setField('scoring_items', draft.scoring_items.map((score, itemIndex) => itemIndex === index ? { ...score, label: event.target.value } : score))} /></label>
-                    <label>维度<select value={item.dimension} onChange={(event) => setField('scoring_items', draft.scoring_items.map((score, itemIndex) => itemIndex === index ? { ...score, dimension: event.target.value } : score))}><option value="history">病史采集</option><option value="communication">沟通</option><option value="summary">病史摘要</option><option value="clinical">临床表现</option><option value="differential">鉴别诊断</option><option value="test_plan">检查计划</option><option value="final_reasoning">最终诊断</option></select></label>
-                    <label>满分<input type="number" min={0} step="0.5" value={item.max_score} onChange={(event) => setField('scoring_items', draft.scoring_items.map((score, itemIndex) => itemIndex === index ? { ...score, max_score: event.target.value } : score))} /></label>
-                    <label>
-                      评价方式
-                      <select value={item.evaluation_method} onChange={(event) => setField('scoring_items', draft.scoring_items.map((score, itemIndex) => itemIndex === index ? { ...score, evaluation_method: event.target.value } : score))}>
-                        <option value="rule">确定性规则</option>
-                        <option value="teacher">教师评价（暂标记待评价）</option>
-                      </select>
-                    </label>
-                    {item.evaluation_method === 'rule' && (
-                      <label>
-                        规则依据
-                        <select
-                          value={String(item.matching_config.source ?? '')}
-                          onChange={(event) => setField('scoring_items', draft.scoring_items.map((score, itemIndex) => itemIndex === index ? { ...score, matching_config: { source: event.target.value } } : score))}
-                        >
-                          <option value="">请选择</option>
-                          <option value="history_facts">问诊事实点</option>
-                          <option value="diagnoses">诊断名称</option>
-                          <option value="tests">检查项目</option>
-                          <option value="physical_exam_request">体格检查申请</option>
-                          <option value="submission_keywords">阶段答案关键词</option>
-                        </select>
-                      </label>
-                    )}
-                    {item.evaluation_method === 'rule' && item.matching_config.source === 'history_facts' && (
-                      <label className="form-grid__wide">病情信息编码（逗号分隔）<DelimitedListInput value={Array.isArray(item.matching_config.fact_codes) ? item.matching_config.fact_codes : []} onChange={(value) => setField('scoring_items', draft.scoring_items.map((score, itemIndex) => itemIndex === index ? { ...score, matching_config: { ...score.matching_config, fact_codes: value } } : score))} /></label>
-                    )}
-                    {item.evaluation_method === 'rule' && item.matching_config.source === 'diagnoses' && (
-                      <label className="form-grid__wide">标准诊断名称（逗号分隔；留空时按维度匹配必需诊断）<DelimitedListInput value={Array.isArray(item.matching_config.diagnosis_names) ? item.matching_config.diagnosis_names : []} onChange={(value) => setField('scoring_items', draft.scoring_items.map((score, itemIndex) => itemIndex === index ? { ...score, matching_config: { ...score.matching_config, diagnosis_names: value } } : score))} /></label>
-                    )}
-                    {item.evaluation_method === 'rule' && item.matching_config.source === 'tests' && (
-                      <label className="form-grid__wide">检查编码（逗号分隔；留空时匹配所有需主动申请的检查）<DelimitedListInput value={Array.isArray(item.matching_config.test_codes) ? item.matching_config.test_codes : []} onChange={(value) => setField('scoring_items', draft.scoring_items.map((score, itemIndex) => itemIndex === index ? { ...score, matching_config: { ...score.matching_config, test_codes: value } } : score))} /></label>
-                    )}
-                    {item.evaluation_method === 'rule' && item.matching_config.source === 'submission_keywords' && (
-                      <>
-                        <label>答案阶段<select value={String(item.matching_config.submission_type ?? '')} onChange={(event) => setField('scoring_items', draft.scoring_items.map((score, itemIndex) => itemIndex === index ? { ...score, matching_config: { ...score.matching_config, submission_type: event.target.value } } : score))}><option value="">请选择</option><option value="history_summary">病史摘要</option><option value="initial_reasoning">初步判断</option><option value="test_selection">检查计划</option><option value="final_reasoning">最终判断</option></select></label>
-                        <label>命中方式<select value={String(item.matching_config.match ?? 'all')} onChange={(event) => setField('scoring_items', draft.scoring_items.map((score, itemIndex) => itemIndex === index ? { ...score, matching_config: { ...score.matching_config, match: event.target.value } } : score))}><option value="all">按命中比例评分</option><option value="any">命中任一即满分</option></select></label>
-                        <label className="form-grid__wide">关键词（逗号分隔）<DelimitedListInput value={Array.isArray(item.matching_config.keywords) ? item.matching_config.keywords : []} onChange={(value) => setField('scoring_items', draft.scoring_items.map((score, itemIndex) => itemIndex === index ? { ...score, matching_config: { ...score.matching_config, keywords: value } } : score))} /></label>
-                      </>
-                    )}
-                    <label className="form-grid__wide">评分说明<textarea rows={2} value={item.description} onChange={(event) => setField('scoring_items', draft.scoring_items.map((score, itemIndex) => itemIndex === index ? { ...score, description: event.target.value } : score))} /></label>
-                    <label className="form-grid__wide">学生可见反馈<textarea rows={2} value={item.student_feedback} onChange={(event) => setField('scoring_items', draft.scoring_items.map((score, itemIndex) => itemIndex === index ? { ...score, student_feedback: event.target.value } : score))} /></label>
-                    <label className="checkbox-field"><input type="checkbox" checked={item.is_student_visible} onChange={(event) => setField('scoring_items', draft.scoring_items.map((score, itemIndex) => itemIndex === index ? { ...score, is_student_visible: event.target.checked } : score))} />学生反馈中显示该评分项</label>
-                  </div>
-                </article>
-              ))}
-            </div>
-            <button className="button button--secondary" type="button" onClick={() => setField('scoring_items', [...draft.scoring_items, emptyScoringItem(draft.scoring_items.length)])}>添加评分项</button>
-          </EditorCard>
         </div>
       </div>
     </section>
