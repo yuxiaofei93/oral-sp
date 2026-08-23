@@ -18,6 +18,7 @@ const editorSections = [
   { id: 'patient-prompt', label: '患者表达风格' },
   { id: 'patient-facts', label: '病情信息' },
   { id: 'physical-exam', label: '口腔体格检查' },
+  { id: 'patient-follow-up', label: '检查后患者提问' },
   { id: 'case-tests', label: '辅助检查资料' },
   { id: 'diagnosis-rules', label: '诊断规则' },
   { id: 'scoring-rules', label: '评分规则' },
@@ -378,8 +379,8 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
       return
     }
     clearAutoSaveTimer()
-    if (!(await persistLatestDraft())) return
     setMediaBusy(true)
+    if (saveInFlightRef.current) await saveInFlightRef.current
     setError('')
     try {
       for (const file of files) {
@@ -400,8 +401,8 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
 
   async function handleAssetDelete(assetId: number) {
     clearAutoSaveTimer()
-    if (!(await persistLatestDraft())) return
     setMediaBusy(true)
+    if (saveInFlightRef.current) await saveInFlightRef.current
     setError('')
     try {
       const updated = await deletePhysicalExamAsset(
@@ -623,10 +624,65 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
                 />
               </label>
             </div>
-            <div className="physical-exam-follow-up">
-              <h4>检查后患者主动询问</h4>
+            <div className="physical-exam-media">
+              <label className="checkbox-field physical-exam-media__confirmation">
+                <input
+                  type="checkbox"
+                  checked={mediaConfirmed}
+                  onChange={(event) => setMediaConfirmed(event.target.checked)}
+                />
+                我确认上传资料已获授权并完成脱敏
+              </label>
+              <div className="physical-exam-media__uploaders">
+                <label className={`button button--secondary ${mediaBusy ? 'is-disabled' : ''}`}>
+                  添加检查图片
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    multiple
+                    disabled={mediaBusy}
+                    onChange={(event) => void handleAssetUpload(event, 'image')}
+                  />
+                </label>
+                <label className={`button button--secondary ${mediaBusy ? 'is-disabled' : ''}`}>
+                  添加其它附件
+                  <input
+                    type="file"
+                    multiple
+                    disabled={mediaBusy}
+                    onChange={(event) => void handleAssetUpload(event, 'attachment')}
+                  />
+                </label>
+                <small>单个文件不超过 10 MB；图片可预览，其它附件仅供下载。</small>
+              </div>
+              {draft.physical_exam.images.length > 0 && (
+                <div className="physical-exam-media__images">
+                  {draft.physical_exam.images.map((asset) => (
+                    <article key={asset.id}>
+                      <img src={asset.content_url} alt={asset.filename} />
+                      <span title={asset.filename}>{asset.filename}</span>
+                      <button type="button" disabled={mediaBusy} onClick={() => void handleAssetDelete(asset.id)}>删除</button>
+                    </article>
+                  ))}
+                </div>
+              )}
+              {draft.physical_exam.attachments.length > 0 && (
+                <div className="physical-exam-media__attachments">
+                  {draft.physical_exam.attachments.map((asset) => (
+                    <article key={asset.id}>
+                      <a href={asset.content_url} download>{asset.filename}</a>
+                      <button type="button" disabled={mediaBusy} onClick={() => void handleAssetDelete(asset.id)}>删除</button>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
+          </EditorCard>
+
+          <EditorCard id="patient-follow-up" title="检查后患者提问">
+            <div className="patient-follow-up-config">
               <p className="section-help">
-                首次完成检查后，患者会一次询问一个问题；学生回答后再进入下一项。学生回答只保存为问诊记录，不做 AI 评分。
+                该对话会在首次完成体格检查后触发，但与体格检查内容分别配置。患者会一次询问一个问题；学生回答后再进入下一项。学生回答只保存为问诊记录，不做 AI 评分。
               </p>
               <div className="form-grid">
                 <label>
@@ -698,59 +754,6 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
               )}
               {draft.patient_follow_up_mode === 'disabled' && (
                 <small>当前病例完成体格检查后，患者不会主动发起询问。</small>
-              )}
-            </div>
-            <div className="physical-exam-media">
-              <label className="checkbox-field physical-exam-media__confirmation">
-                <input
-                  type="checkbox"
-                  checked={mediaConfirmed}
-                  onChange={(event) => setMediaConfirmed(event.target.checked)}
-                />
-                我确认上传资料已获授权并完成脱敏
-              </label>
-              <div className="physical-exam-media__uploaders">
-                <label className={`button button--secondary ${mediaBusy ? 'is-disabled' : ''}`}>
-                  添加检查图片
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    multiple
-                    disabled={mediaBusy}
-                    onChange={(event) => void handleAssetUpload(event, 'image')}
-                  />
-                </label>
-                <label className={`button button--secondary ${mediaBusy ? 'is-disabled' : ''}`}>
-                  添加其它附件
-                  <input
-                    type="file"
-                    multiple
-                    disabled={mediaBusy}
-                    onChange={(event) => void handleAssetUpload(event, 'attachment')}
-                  />
-                </label>
-                <small>单个文件不超过 10 MB；图片可预览，其它附件仅供下载。</small>
-              </div>
-              {draft.physical_exam.images.length > 0 && (
-                <div className="physical-exam-media__images">
-                  {draft.physical_exam.images.map((asset) => (
-                    <article key={asset.id}>
-                      <img src={asset.content_url} alt={asset.filename} />
-                      <span title={asset.filename}>{asset.filename}</span>
-                      <button type="button" disabled={mediaBusy} onClick={() => void handleAssetDelete(asset.id)}>删除</button>
-                    </article>
-                  ))}
-                </div>
-              )}
-              {draft.physical_exam.attachments.length > 0 && (
-                <div className="physical-exam-media__attachments">
-                  {draft.physical_exam.attachments.map((asset) => (
-                    <article key={asset.id}>
-                      <a href={asset.content_url} download>{asset.filename}</a>
-                      <button type="button" disabled={mediaBusy} onClick={() => void handleAssetDelete(asset.id)}>删除</button>
-                    </article>
-                  ))}
-                </div>
               )}
             </div>
           </EditorCard>

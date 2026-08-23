@@ -869,21 +869,17 @@ h1 {
   border-top: 1px solid #dfe9e6;
 }
 
-.physical-exam-follow-up {
+.patient-follow-up-config {
   display: grid;
   gap: 16px;
-  margin-top: 18px;
-  padding-top: 18px;
-  border-top: 1px solid #dfe9e6;
 }
 
-.physical-exam-follow-up h4,
-.physical-exam-follow-up p,
-.physical-exam-follow-up ol {
+.patient-follow-up-config p,
+.patient-follow-up-config ol {
   margin: 0;
 }
 
-.physical-exam-follow-up ol {
+.patient-follow-up-config ol {
   display: grid;
   gap: 7px;
   padding-left: 24px;

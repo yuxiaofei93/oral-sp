@@ -109,7 +109,13 @@ describe('CaseEditor', () => {
     expect(screen.queryByRole('heading', { name: '患者身份与表达方式' })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '患者信息 [0点]' })).toBeInTheDocument()
     expect(screen.queryByText('每个事实都是独立信息点。AI 只能围绕这些事实回答，未定义内容不得补齐。')).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '口腔体格检查' })).toBeInTheDocument()
+    const physicalExamHeading = screen.getByRole('heading', { name: '口腔体格检查' })
+    const patientFollowUpHeading = screen.getByRole('heading', { name: '检查后患者提问' })
+    expect(physicalExamHeading).toBeInTheDocument()
+    expect(patientFollowUpHeading).toBeInTheDocument()
+    expect(physicalExamHeading.closest('.editor-card')).not.toBe(
+      patientFollowUpHeading.closest('.editor-card'),
+    )
     expect(screen.getByRole('heading', { name: '辅助检查资料（0）' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '诊断规则（0）' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '评分规则（0）' })).toBeInTheDocument()
@@ -118,6 +124,7 @@ describe('CaseEditor', () => {
     expect(screen.getByRole('link', { name: /患者表达风格/ })).toHaveAttribute('href', '#patient-prompt')
     expect(screen.getByRole('link', { name: /病情信息/ })).toHaveAttribute('href', '#patient-facts')
     expect(screen.getByRole('link', { name: /口腔体格检查/ })).toHaveAttribute('href', '#physical-exam')
+    expect(screen.getByRole('link', { name: /检查后患者提问/ })).toHaveAttribute('href', '#patient-follow-up')
     expect(screen.queryByRole('button', { name: '保存并继续' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '保存全部修改' })).not.toBeInTheDocument()
     const publishButton = screen.getByRole('button', { name: '发布病例' })
@@ -231,7 +238,7 @@ describe('CaseEditor', () => {
     expect(screen.queryByText('请求失败，请稍后重试。')).not.toBeInTheDocument()
   })
 
-  it('uploads a confirmed physical exam image and renders its private preview', async () => {
+  it('uploads a confirmed physical exam image without saving or validating the whole draft first', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = String(input)
       if (url.endsWith('/csrf/')) {
@@ -265,6 +272,7 @@ describe('CaseEditor', () => {
     })
 
     render(<CaseEditor initialDraft={draft} onClose={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: '添加事实信息点' }))
     fireEvent.click(screen.getByLabelText('我确认上传资料已获授权并完成脱敏'))
     const file = new File(['image'], '口内照.jpg', { type: 'image/jpeg' })
     fireEvent.change(screen.getByLabelText('添加检查图片'), {
