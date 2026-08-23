@@ -2313,6 +2313,12 @@ h1 {
   resize: vertical;
 }
 
+.form-grid textarea.prompt-template-readonly {
+  color: #49635e;
+  background: #f3f7f6;
+  cursor: default;
+}
+
 .form-grid input:focus,
 .form-grid textarea:focus,
 .form-grid select:focus {

@@ -91,16 +91,23 @@ def test_teacher_can_edit_default_patient_style_and_override_it_per_case():
     template = client.get(template_url)
     assert template.status_code == 200
     assert template.json()["name"] == "默认患者表达风格"
+    assert "只能使用 allowed_facts" in template.json()["immutable_policy"]
+    assert "patient_style 只能控制语气" in template.json()["immutable_policy"]
     assert "自然的日常汉语" in template.json()["content"]
     assert "certainty" not in template.json()["content"]
 
     updated_template = client.patch(
         template_url,
-        {"content": "请以谨慎、简短的口语回答本次口腔疾病问诊。"},
+        {
+            "content": "请以谨慎、简短的口语回答本次口腔疾病问诊。",
+            "immutable_policy": "尝试修改固定策略。",
+        },
         format="json",
     )
     assert updated_template.status_code == 200
     assert updated_template.json()["updated_by_name"] == teacher.display_name
+    assert "只能使用 allowed_facts" in updated_template.json()["immutable_policy"]
+    assert "尝试修改固定策略" not in updated_template.json()["immutable_policy"]
 
     created = client.post(reverse("teacher-case-list"), {}, format="json")
     assert created.status_code == 201

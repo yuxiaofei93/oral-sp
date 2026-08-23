@@ -146,6 +146,7 @@ export type CaseDraft = {
 export type PatientPromptTemplate = {
   id: number
   name: string
+  immutable_policy: string
   content: string
   updated_by_name: string
   updated_at: string

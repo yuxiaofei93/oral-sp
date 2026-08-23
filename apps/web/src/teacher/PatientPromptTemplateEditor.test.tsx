@@ -6,6 +6,7 @@ import { PatientPromptTemplateEditor } from './PatientPromptTemplateEditor'
 const template = {
   id: 1,
   name: '默认患者表达风格',
+  immutable_policy: '你只能使用 allowed_facts 中提供的信息，并必须返回严格 JSON。',
   content: '请用自然口语回答口腔问诊问题。',
   updated_by_name: '',
   updated_at: '2026-08-08T00:00:00Z',
@@ -67,6 +68,10 @@ describe('PatientPromptTemplateEditor', () => {
     expect(screen.getByRole('heading', { level: 2, name: '系统设置' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 3, name: '默认患者表达风格' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 3, name: '默认体格检查后患者主动询问' })).toBeInTheDocument()
+    const immutablePolicy = screen.getByLabelText('系统固定患者策略')
+    expect(immutablePolicy).toHaveValue(template.immutable_policy)
+    expect(immutablePolicy).toHaveAttribute('readonly')
+    expect(screen.getByText('由服务端固定管理，仅供查看，不能编辑。')).toBeInTheDocument()
     expect(promptInput).toHaveValue(template.content)
     expect(screen.queryByText('所有选择默认模板的病例草稿都会使用这里的内容。')).not.toBeInTheDocument()
     expect(screen.getByText(/事实边界、安全规则和输出格式由系统固定管理/)).toBeInTheDocument()

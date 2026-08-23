@@ -102,6 +102,17 @@ export function PatientPromptTemplateEditor() {
           {message && <p className="form-success">{message}</p>}
           <div className="form-grid">
             <label className="form-grid__wide">
+              系统固定患者策略
+              <textarea
+                aria-label="系统固定患者策略"
+                className="prompt-template-readonly"
+                rows={12}
+                value={template.immutable_policy}
+                readOnly
+              />
+              <small>由服务端固定管理，仅供查看，不能编辑。</small>
+            </label>
+            <label className="form-grid__wide">
               默认患者表达风格
               <textarea
                 aria-label="默认患者表达风格"

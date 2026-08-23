@@ -15,6 +15,7 @@ from .models import (
     ScoringItem,
     TestDefinition,
 )
+from .prompts import IMMUTABLE_PATIENT_POLICY
 from .services import (
     default_patient_follow_up,
     default_patient_style,
@@ -150,6 +151,7 @@ class ScoringItemSerializer(serializers.ModelSerializer):
 
 
 class PatientPromptTemplateSerializer(serializers.ModelSerializer):
+    immutable_policy = serializers.SerializerMethodField()
     content = serializers.CharField(max_length=8000, trim_whitespace=False)
     updated_by_name = serializers.CharField(
         source="updated_by.display_name",
@@ -159,8 +161,25 @@ class PatientPromptTemplateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = PatientPromptTemplate
-        fields = ["id", "name", "content", "updated_by_name", "updated_at"]
-        read_only_fields = ["id", "name", "updated_by_name", "updated_at"]
+        fields = [
+            "id",
+            "name",
+            "immutable_policy",
+            "content",
+            "updated_by_name",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "name",
+            "immutable_policy",
+            "updated_by_name",
+            "updated_at",
+        ]
+
+    def get_immutable_policy(self, template: PatientPromptTemplate) -> str:
+        del template
+        return IMMUTABLE_PATIENT_POLICY
 
     def validate_content(self, value: str) -> str:
         if not value.strip():
