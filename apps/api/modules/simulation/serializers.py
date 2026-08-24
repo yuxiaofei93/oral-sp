@@ -87,7 +87,6 @@ class AssignmentOptionSerializer(serializers.Serializer):
 
 
 class StudentAssignmentSerializer(serializers.ModelSerializer):
-    difficulty = serializers.CharField(source="case_version.difficulty", read_only=True)
     attempt_status = serializers.SerializerMethodField()
     session_id = serializers.SerializerMethodField()
 
@@ -96,7 +95,6 @@ class StudentAssignmentSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "title",
-            "difficulty",
             "duration_minutes",
             "opens_at",
             "deadline_at",

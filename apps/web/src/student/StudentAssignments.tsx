@@ -16,7 +16,6 @@ import {
 } from '../api/client'
 import { PhysicalExamDialog } from '../PhysicalExamDialog'
 
-const difficultyNames = { basic: '基础', intermediate: '中级', advanced: '高级' }
 const attemptNames = {
   not_started: '未开始',
   active: '作答中',
@@ -706,14 +705,20 @@ export function StudentAssignments() {
     setLoading(true)
     setError('')
     try {
-      if (assignment.attempt_status === 'not_started' || assignment.attempt_status === 'active') {
+      if (assignment.attempt_status === 'not_started') {
         const result = await startStudentSession(assignment.id)
         setSession(result.session)
       } else if (assignment.session_id) {
         setSession(await getStudentSession(assignment.session_id))
       }
     } catch (requestError: unknown) {
-      setError(requestError instanceof ApiError ? requestError.message : '无法进入任务。')
+      const message = requestError instanceof ApiError ? requestError.message : '无法进入任务。'
+      try {
+        setAssignments(await listStudentAssignments())
+      } catch {
+        // Keep the original action error; the student can refresh the page to retry the list.
+      }
+      setError(message)
     } finally {
       setLoading(false)
     }
@@ -737,21 +742,38 @@ export function StudentAssignments() {
         {assignments.map((assignment) => {
           const notOpen = Date.parse(assignment.opens_at) > now
           const unavailable = assignment.status === 'closed' || Date.parse(assignment.deadline_at) <= now
+          const notStartedUnavailable = assignment.attempt_status === 'not_started' && (notOpen || unavailable)
+          const statusText = assignment.attempt_status === 'not_started'
+            ? unavailable
+              ? '已截止'
+              : notOpen
+                ? '未开放'
+                : attemptNames.not_started
+            : attemptNames[assignment.attempt_status]
+          const actionText = assignment.attempt_status === 'not_started'
+            ? unavailable
+              ? '已截止'
+              : notOpen
+                ? '尚未开放'
+                : '开始作答'
+            : assignment.attempt_status === 'active'
+              ? '继续作答'
+              : '查看记录'
           return (
             <article key={assignment.id}>
               <div>
-                <span>{difficultyNames[assignment.difficulty]} · {assignment.duration_minutes} 分钟</span>
+                <span>{assignment.duration_minutes} 分钟</span>
                 <h3>{assignment.title}</h3>
               </div>
               <div className="assignment-list__action">
-                <span>{attemptNames[assignment.attempt_status]}</span>
+                <span>{statusText}</span>
                 <button
                   className="button button--secondary"
                   type="button"
-                  disabled={loading || (assignment.attempt_status === 'not_started' && (notOpen || unavailable))}
+                  disabled={loading || notStartedUnavailable}
                   onClick={() => openAssignment(assignment)}
                 >
-                  {assignment.attempt_status === 'not_started' ? '开始作答' : assignment.attempt_status === 'active' ? '继续作答' : '查看记录'}
+                  {actionText}
                 </button>
               </div>
             </article>

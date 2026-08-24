@@ -43,6 +43,7 @@ from modules.simulation.models import (
     SessionAssessment,
     SessionStage,
     SessionStatus,
+    SimulationSession,
     SubmissionType,
     TeacherReview,
 )
@@ -230,6 +231,7 @@ def test_teacher_assignment_snapshots_roster_and_student_response_hides_answers(
 
     assert response.status_code == 200
     assert "case_title" not in response.json()[0]
+    assert "difficulty" not in response.json()[0]
     assert response.json()[0]["attempt_status"] == "not_started"
     serialized = str(response.json())
     assert "慢性牙周炎" not in serialized
@@ -244,6 +246,27 @@ def test_teacher_assignment_snapshots_roster_and_student_response_hides_answers(
 
     assignment.class_group.memberships.filter(student=student).delete()
     assert AssignmentStudent.objects.filter(assignment=assignment, student=student).exists()
+
+
+@pytest.mark.django_db
+def test_student_assignment_list_materializes_an_expired_active_session():
+    _, student, assignment = make_exam_data(suffix="9")
+    session = start_session(assignment=assignment, student=student).session
+    now = timezone.now()
+    SimulationSession.objects.filter(pk=session.pk).update(
+        started_at=now - timedelta(minutes=2),
+        deadline_at=now - timedelta(minutes=1),
+    )
+
+    client = APIClient()
+    client.force_authenticate(student)
+    response = client.get(reverse("student-assignment-list"))
+
+    assert response.status_code == 200
+    assert response.json()[0]["attempt_status"] == "expired"
+    assert response.json()[0]["session_id"] == str(session.id)
+    session.refresh_from_db()
+    assert session.status == SessionStatus.EXPIRED
 
 
 @pytest.mark.django_db

@@ -183,7 +183,6 @@ export type AttemptStatus = 'not_started' | 'active' | 'completed' | 'expired'
 export type StudentAssignment = {
   id: string
   title: string
-  difficulty: 'basic' | 'intermediate' | 'advanced'
   duration_minutes: number
   opens_at: string
   deadline_at: string

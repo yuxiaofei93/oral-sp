@@ -97,6 +97,8 @@ describe('StudentAssignments', () => {
     expect(await screen.findByRole('heading', { name: '问诊任务' })).toBeInTheDocument()
     expect(screen.queryByText('STUDENT EXAMS')).not.toBeInTheDocument()
     expect(screen.queryByText('每个任务仅有一次作答机会。开始后由服务端记录倒计时。')).not.toBeInTheDocument()
+    expect(screen.getByText('20 分钟')).toBeInTheDocument()
+    expect(screen.queryByText(/中级/)).not.toBeInTheDocument()
     await waitFor(() => screen.getByRole('button', { name: '开始作答' }))
     fireEvent.click(screen.getByRole('button', { name: '开始作答' }))
     await waitFor(() => screen.getByRole('heading', { name: '牙周问诊练习' }))
@@ -145,6 +147,57 @@ describe('StudentAssignments', () => {
     expect(fetchMock).toHaveBeenCalled()
   })
 
+  it('shows unavailable and finished task states without offering a new attempt', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input)
+      if (url.endsWith('/student/assignments/')) {
+        return Promise.resolve(new Response(JSON.stringify([
+          {
+            id: 'assignment-not-open',
+            title: '尚未开放任务',
+            duration_minutes: 30,
+            opens_at: '2099-08-04T00:00:00Z',
+            deadline_at: '2099-08-04T02:00:00Z',
+            status: 'open',
+            feedback_released_at: null,
+            attempt_status: 'not_started',
+            session_id: null,
+          },
+          {
+            id: 'assignment-closed',
+            title: '已经截止任务',
+            duration_minutes: 40,
+            opens_at: '2026-08-04T00:00:00Z',
+            deadline_at: '2099-08-04T02:00:00Z',
+            status: 'closed',
+            feedback_released_at: null,
+            attempt_status: 'not_started',
+            session_id: null,
+          },
+          {
+            id: 'assignment-expired',
+            title: '已经超时任务',
+            duration_minutes: 60,
+            opens_at: '2026-08-04T00:00:00Z',
+            deadline_at: '2099-08-04T02:00:00Z',
+            status: 'open',
+            feedback_released_at: null,
+            attempt_status: 'expired',
+            session_id: 'session-expired',
+          },
+        ]), { status: 200 }))
+      }
+      return Promise.reject(new Error(`unexpected request: ${url}`))
+    })
+
+    render(<StudentAssignments />)
+
+    expect(await screen.findByRole('button', { name: '尚未开放' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '已截止' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '查看记录' })).toBeEnabled()
+    expect(screen.getByText('已超时')).toBeInTheDocument()
+  })
+
   it('auto-saves the case and creates one read-only record on completion', async () => {
     const completedDraft = {
       chief_complaint: '牙龈疼痛约三年。',
@@ -178,8 +231,8 @@ describe('StudentAssignments', () => {
       if (url.endsWith('/csrf/')) {
         return Promise.resolve(new Response('{"csrf_token":"student-csrf"}', { status: 200 }))
       }
-      if (url.endsWith('/assignment-1/session/')) {
-        return Promise.resolve(new Response(JSON.stringify({ created: false, session }), { status: 200 }))
+      if (url.endsWith('/student/sessions/session-1/')) {
+        return Promise.resolve(new Response(JSON.stringify(session), { status: 200 }))
       }
       if (url.endsWith('/session-1/draft/')) {
         const body = JSON.parse(String(init?.body))
@@ -279,8 +332,8 @@ describe('StudentAssignments', () => {
       if (url.endsWith('/csrf/')) {
         return Promise.resolve(new Response('{"csrf_token":"student-csrf"}', { status: 200 }))
       }
-      if (url.endsWith('/assignment-1/session/')) {
-        return Promise.resolve(new Response(JSON.stringify({ created: false, session }), { status: 200 }))
+      if (url.endsWith('/student/sessions/session-1/')) {
+        return Promise.resolve(new Response(JSON.stringify(session), { status: 200 }))
       }
       if (url.endsWith('/session-1/draft/')) {
         const body = JSON.parse(String(init?.body))

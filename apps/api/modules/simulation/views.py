@@ -393,9 +393,18 @@ class StudentAssignmentListView(APIView):
     permission_classes = [IsStudent]
 
     def get(self, request):
+        assignments = list(student_assignment_queryset(request.user))
+        for assignment in assignments:
+            sessions = getattr(assignment, "student_sessions", [])
+            if sessions and sessions[0].status == "active":
+                refreshed = refresh_session_status(
+                    session=sessions[0],
+                    student=request.user,
+                )
+                sessions[0].status = refreshed.status
         return Response(
             StudentAssignmentSerializer(
-                student_assignment_queryset(request.user),
+                assignments,
                 many=True,
             ).data
         )
