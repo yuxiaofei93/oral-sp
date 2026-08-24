@@ -149,12 +149,12 @@ describe('CaseEditor', () => {
       target: { value: '请让患者回答得更简短。' },
     })
 
-    expect(screen.getByLabelText('主动询问来源')).toHaveValue('default')
+    expect(screen.getByLabelText('追问主题来源')).toHaveValue('default')
     expect(screen.getByText('医生，我这个是什么病啊？')).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('主动询问来源'), {
+    fireEvent.change(screen.getByLabelText('追问主题来源'), {
       target: { value: 'custom' },
     })
-    fireEvent.change(screen.getByLabelText('病例主动询问 1'), {
+    fireEvent.change(screen.getByLabelText('病例追问主题 1'), {
       target: { value: '医生，我这是怎么了？' },
     })
     fireEvent.change(screen.getByLabelText('病例主动问答收尾语'), {

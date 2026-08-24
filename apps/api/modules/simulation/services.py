@@ -11,15 +11,20 @@ from modules.cases.models import DisclosureMode, PhysicalExam, VersionStatus
 from modules.cases.services import effective_patient_follow_up, effective_patient_style
 
 from .gateways import (
+    FOLLOW_UP_ASK_ACTION,
+    FOLLOW_UP_CLOSE_ACTION,
     PATIENT_ANSWER_PROMPT_VERSION,
+    PATIENT_FOLLOW_UP_PROMPT_VERSION,
     PATIENT_ROUTE_PROMPT_VERSION,
     PHYSICAL_EXAM_INTENT,
+    FollowUpResult,
     GatewayError,
     GatewayResult,
     PatientFact,
     PatientGateway,
     RoutingResult,
     answer_repeats_written_fact,
+    follow_up_request_hash,
     get_patient_gateway,
     request_hash,
     spoken_patient_fallback,
@@ -101,6 +106,14 @@ class ExchangeResult:
     patient_message: Message | None
     reused: bool
     interaction_type: str
+
+
+@dataclass(frozen=True)
+class FollowUpDecisionOutcome:
+    result: FollowUpResult
+    request_hash: str
+    call_status: str
+    call_error: str = ""
 
 
 def create_assignment(
@@ -518,11 +531,156 @@ def _existing_interaction_type(student_message: Message) -> str:
     return "patient_answer"
 
 
+def _fallback_follow_up_result(
+    *,
+    questions: list[str],
+    next_question_index: int,
+    closing_text: str,
+    provider: str = "rules",
+    model: str = "follow-up-queue-fallback-v1",
+) -> FollowUpResult:
+    if next_question_index < len(questions):
+        return FollowUpResult(
+            action=FOLLOW_UP_ASK_ACTION,
+            message=questions[next_question_index],
+            question_index=next_question_index,
+            provider=provider,
+            model=model,
+            latency_ms=1,
+        )
+    return FollowUpResult(
+        action=FOLLOW_UP_CLOSE_ACTION,
+        message=closing_text,
+        question_index=None,
+        provider=provider,
+        model=model,
+        latency_ms=1,
+    )
+
+
+def _decide_patient_follow_up(
+    *,
+    gateway: PatientGateway | None,
+    history: list[dict],
+    questions: list[str],
+    current_question_index: int | None,
+    next_question_index: int,
+    closing_text: str,
+    patient_style: str,
+) -> FollowUpDecisionOutcome:
+    hashed_request = follow_up_request_hash(
+        history=history,
+        questions=questions,
+        current_question_index=current_question_index,
+        next_question_index=next_question_index,
+        closing_text=closing_text,
+        patient_style=patient_style,
+    )
+    active_gateway = gateway
+    try:
+        active_gateway = active_gateway or get_patient_gateway()
+        result = active_gateway.follow_up(
+            history=history,
+            questions=questions,
+            current_question_index=current_question_index,
+            next_question_index=next_question_index,
+            closing_text=closing_text,
+            patient_style=patient_style,
+        )
+        valid_indices = set(range(next_question_index, len(questions)))
+        if current_question_index is not None:
+            valid_indices.add(current_question_index)
+        if not result.message.strip() or len(result.message) > 500:
+            raise GatewayError(
+                "患者追问控制器返回了无效内容。",
+                code="invalid_follow_up_result",
+            )
+        if (
+            result.action == FOLLOW_UP_ASK_ACTION
+            and result.question_index not in valid_indices
+        ):
+            raise GatewayError(
+                "患者追问控制器返回了未知主题。",
+                code="invalid_follow_up_topic",
+            )
+        if result.action == FOLLOW_UP_CLOSE_ACTION and (
+            result.question_index is not None
+            or "？" in result.message
+            or "?" in result.message
+        ):
+            raise GatewayError(
+                "患者追问控制器返回了无效收尾。",
+                code="invalid_follow_up_result",
+            )
+        if result.action not in (FOLLOW_UP_ASK_ACTION, FOLLOW_UP_CLOSE_ACTION):
+            raise GatewayError(
+                "患者追问控制器返回了未知动作。",
+                code="invalid_follow_up_result",
+            )
+        return FollowUpDecisionOutcome(
+            result=result,
+            request_hash=hashed_request,
+            call_status=ModelCallStatus.SUCCEEDED,
+        )
+    except GatewayError as error:
+        client = getattr(active_gateway, "client", None)
+        provider = (
+            getattr(client, "provider", "")
+            or os.environ.get("LLM_PROVIDER", "unavailable")
+        )
+        model = (
+            getattr(client, "model", "")
+            or os.environ.get("LLM_MODEL", "unavailable")
+        )
+        return FollowUpDecisionOutcome(
+            result=_fallback_follow_up_result(
+                questions=questions,
+                next_question_index=next_question_index,
+                closing_text=closing_text,
+                provider=provider,
+                model=model,
+            ),
+            request_hash=hashed_request,
+            call_status=ModelCallStatus.FAILED,
+            call_error=error.code,
+        )
+
+
+def _save_follow_up_call(
+    *,
+    student_message: Message,
+    patient_message: Message,
+    outcome: FollowUpDecisionOutcome,
+) -> None:
+    result = outcome.result
+    ModelCall.objects.create(
+        session=student_message.session,
+        student_message=student_message,
+        patient_message=patient_message,
+        provider=result.provider,
+        model=result.model,
+        prompt_version=PATIENT_FOLLOW_UP_PROMPT_VERSION,
+        request_hash=outcome.request_hash,
+        matched_fact_codes=(
+            [f"follow_up.{result.question_index}"]
+            if result.question_index is not None
+            else []
+        ),
+        routed_intent=result.action,
+        status=outcome.call_status,
+        latency_ms=result.latency_ms,
+        input_tokens=result.input_tokens,
+        output_tokens=result.output_tokens,
+        error_code=outcome.call_error,
+    )
+
+
 def _patient_follow_up_exchange(
     *,
     session: SimulationSession,
     content: str,
     client_message_id: str,
+    gateway: PatientGateway | None = None,
 ) -> ExchangeResult | None:
     with transaction.atomic():
         locked_session = SimulationSession.objects.select_for_update().get(
@@ -586,13 +744,35 @@ def _patient_follow_up_exchange(
             )
 
         questions, closing_text = effective_patient_follow_up(locked_session.case_version)
-        if progress.next_question_index < len(questions):
-            content = questions[progress.next_question_index]
+        next_question_index = progress.next_question_index
+        current_question_index = (
+            next_question_index - 1 if next_question_index > 0 else None
+        )
+        history = _conversation_history(
+            session=locked_session,
+            current_message=locked_student,
+        )
+        history.append({"role": MessageRole.STUDENT, "content": locked_student.content})
+        outcome = _decide_patient_follow_up(
+            gateway=gateway,
+            history=history,
+            questions=questions,
+            current_question_index=current_question_index,
+            next_question_index=next_question_index,
+            closing_text=closing_text,
+            patient_style=effective_patient_style(locked_session.case_version),
+        )
+        if outcome.result.action == FOLLOW_UP_ASK_ACTION:
+            assert outcome.result.question_index is not None
+            message_content = outcome.result.message
             kind = MessageKind.PATIENT_FOLLOW_UP_QUESTION
-            progress.next_question_index += 1
+            progress.next_question_index = max(
+                next_question_index,
+                outcome.result.question_index + 1,
+            )
             progress_fields = ["next_question_index"]
         else:
-            content = closing_text
+            message_content = outcome.result.message
             kind = MessageKind.PATIENT_FOLLOW_UP_CLOSING
             progress.status = PatientFollowUpStatus.COMPLETED
             progress.completed_at = timezone.now()
@@ -604,14 +784,19 @@ def _patient_follow_up_exchange(
             sequence=locked_session.last_message_sequence,
             role=MessageRole.PATIENT,
             kind=kind,
-            content=content,
+            content=message_content,
             reply_to=locked_student,
         )
         locked_session.save(update_fields=["last_message_sequence", "updated_at"])
         progress.save(update_fields=progress_fields)
         locked_student.response_status = ResponseStatus.COMPLETED
-        locked_student.error_code = ""
+        locked_student.error_code = outcome.call_error
         locked_student.save(update_fields=["response_status", "error_code"])
+        _save_follow_up_call(
+            student_message=locked_student,
+            patient_message=patient_message,
+            outcome=outcome,
+        )
         return ExchangeResult(
             locked_student,
             patient_message,
@@ -623,6 +808,7 @@ def _patient_follow_up_exchange(
 def _save_physical_exam_response(
     *,
     student_message: Message,
+    follow_up_outcome: FollowUpDecisionOutcome | None = None,
 ) -> tuple[Message, str]:
     with transaction.atomic():
         locked_session = SimulationSession.objects.select_for_update().get(
@@ -674,17 +860,46 @@ def _save_physical_exam_response(
             )
             questions, _ = effective_patient_follow_up(locked_session.case_version)
             if questions:
+                assert follow_up_outcome is not None
+                outcome = follow_up_outcome
+                kind = (
+                    MessageKind.PATIENT_FOLLOW_UP_QUESTION
+                    if outcome.result.action == FOLLOW_UP_ASK_ACTION
+                    else MessageKind.PATIENT_FOLLOW_UP_CLOSING
+                )
                 locked_session.last_message_sequence += 1
-                Message.objects.create(
+                follow_up_message = Message.objects.create(
                     session=locked_session,
                     sequence=locked_session.last_message_sequence,
                     role=MessageRole.PATIENT,
-                    kind=MessageKind.PATIENT_FOLLOW_UP_QUESTION,
-                    content=questions[0],
+                    kind=kind,
+                    content=outcome.result.message,
                 )
+                progress_values = {
+                    "next_question_index": (
+                        (outcome.result.question_index or 0) + 1
+                        if outcome.result.action == FOLLOW_UP_ASK_ACTION
+                        else len(questions)
+                    ),
+                    "status": (
+                        PatientFollowUpStatus.AWAITING_ANSWER
+                        if outcome.result.action == FOLLOW_UP_ASK_ACTION
+                        else PatientFollowUpStatus.COMPLETED
+                    ),
+                    "completed_at": (
+                        None
+                        if outcome.result.action == FOLLOW_UP_ASK_ACTION
+                        else timezone.now()
+                    ),
+                }
                 PatientFollowUpProgress.objects.create(
                     session=locked_session,
-                    next_question_index=1,
+                    **progress_values,
+                )
+                _save_follow_up_call(
+                    student_message=locked_student,
+                    patient_message=follow_up_message,
+                    outcome=outcome,
                 )
             interaction_type = "physical_exam_released"
         locked_session.save(update_fields=["last_message_sequence", "updated_at"])
@@ -707,6 +922,7 @@ def ask_patient(
         session=session,
         content=content.strip(),
         client_message_id=client_message_id,
+        gateway=gateway,
     )
     if follow_up_exchange:
         return follow_up_exchange
@@ -790,8 +1006,26 @@ def ask_patient(
         raise ModelUnavailableError("患者语义理解模型暂时不可用，请稍后重试。") from error
 
     if route.intent == PHYSICAL_EXAM_INTENT and route.confidence >= 0.75:
+        follow_up_outcome = None
+        if not PhysicalExamRelease.objects.filter(session=session).exists():
+            questions, closing_text = effective_patient_follow_up(session.case_version)
+            if questions:
+                follow_up_history = [
+                    *history,
+                    {"role": MessageRole.STUDENT, "content": student_message.content},
+                ]
+                follow_up_outcome = _decide_patient_follow_up(
+                    gateway=patient_gateway,
+                    history=follow_up_history,
+                    questions=questions,
+                    current_question_index=None,
+                    next_question_index=0,
+                    closing_text=closing_text,
+                    patient_style=effective_patient_style(session.case_version),
+                )
         patient_message, interaction_type = _save_physical_exam_response(
             student_message=student_message,
+            follow_up_outcome=follow_up_outcome,
         )
         return ExchangeResult(
             student_message,

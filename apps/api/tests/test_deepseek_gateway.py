@@ -1,6 +1,7 @@
 import json
 
 from modules.simulation.gateways import (
+    FOLLOW_UP_CLOSE_ACTION,
     OpenAICompatiblePatientGateway,
     PatientFact,
     spoken_patient_fallback,
@@ -215,6 +216,68 @@ def test_deepseek_router_recognizes_only_confident_physical_exam_requests(monkey
     router_payload = json.loads(captured[0]["messages"][1]["content"])
     assert router_payload["physical_exam_available"] is True
     assert "findings_text" not in router_payload
+
+
+def test_deepseek_follow_up_skips_topics_covered_anywhere_in_full_history(monkeypatch):
+    configure_deepseek(monkeypatch)
+    captured = {}
+
+    def fake_urlopen(request, timeout):
+        del timeout
+        captured["body"] = json.loads(request.data.decode("utf-8"))
+        return JsonResponse(
+            {
+                "model": "deepseek-v4-flash",
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {
+                            "content": (
+                                '{"action":"close","question_index":null,'
+                                '"message":"好的，那我先配合做活检，等结果出来再看后续，'
+                                '谢谢医生。"}'
+                            )
+                        },
+                    }
+                ],
+                "usage": {"prompt_tokens": 120, "completion_tokens": 24},
+            }
+        )
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    history = [
+        {"role": "patient", "content": "那接下来要怎么治疗呢？"},
+        {
+            "role": "student",
+            "content": "需要先做活体组织检查，等结果出来以后再决定治疗方案。",
+        },
+    ]
+    result = OpenAICompatiblePatientGateway(provider="deepseek").follow_up(
+        history=history,
+        questions=[
+            "医生，我这个是什么病啊？",
+            "那接下来要怎么治疗呢？",
+            "我还需要做什么化验或者检查吗？",
+        ],
+        current_question_index=1,
+        next_question_index=2,
+        closing_text="好的，我明白了，谢谢医生。",
+        patient_style="回答自然、简短。",
+    )
+
+    body = captured["body"]
+    assert body["thinking"] == {"type": "disabled"}
+    assert "配置的问题是需要覆盖的追问主题" in body["messages"][0]["content"]
+    payload = json.loads(body["messages"][1]["content"])
+    assert payload["conversation_history"] == history
+    assert payload["valid_question_indices"] == [1, 2]
+    assert payload["question_topics"] == [
+        {"index": 1, "topic": "那接下来要怎么治疗呢？"},
+        {"index": 2, "topic": "我还需要做什么化验或者检查吗？"},
+    ]
+    assert result.action == FOLLOW_UP_CLOSE_ACTION
+    assert result.question_index is None
+    assert "先配合做活检" in result.message
 
 
 def test_patient_gateway_retries_a_verbatim_written_fact_as_spoken_language(monkeypatch):

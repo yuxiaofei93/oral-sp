@@ -141,14 +141,14 @@ export function PatientPromptTemplateEditor() {
         <form className="editor-card prompt-template-form" onSubmit={handleFollowUpSubmit}>
           <h3>{followUpTemplate.name}</h3>
           <p className="section-help">
-            首次完成口腔体格检查后，患者会按顺序一次询问一个问题；学生每回答一次，患者再询问下一项。病例可以跟随此默认设置、自定义或关闭。
+            这里配置体格检查后患者希望了解的追问主题，并按顺序表示优先级。AI 会结合完整会话跳过医生已经说明的主题，自然衔接下一个主题或收尾。病例可以跟随此默认设置、自定义或关闭。
           </p>
           {followUpMessage && <p className="form-success">{followUpMessage}</p>}
           <div className="repeat-list">
             {questions.map((question, index) => (
               <article className="repeat-item" key={`follow-up-${index}`}>
                 <div className="repeat-item__header">
-                  <strong>主动询问 {index + 1}</strong>
+                  <strong>追问主题 {index + 1}</strong>
                   <div>
                     <button type="button" disabled={index === 0} onClick={() => setQuestions(moveItem(questions, index, -1))}>上移</button>
                     <button type="button" disabled={index === questions.length - 1} onClick={() => setQuestions(moveItem(questions, index, 1))}>下移</button>
@@ -156,9 +156,9 @@ export function PatientPromptTemplateEditor() {
                   </div>
                 </div>
                 <label>
-                  <span className="visually-hidden">主动询问 {index + 1}</span>
+                  <span className="visually-hidden">追问主题 {index + 1}</span>
                   <input
-                    aria-label={`主动询问 ${index + 1}`}
+                    aria-label={`追问主题 ${index + 1}`}
                     maxLength={500}
                     value={question}
                     onChange={(event) => setQuestions(questions.map((item, itemIndex) => (
@@ -171,7 +171,7 @@ export function PatientPromptTemplateEditor() {
             ))}
           </div>
           <button className="button button--secondary" type="button" onClick={() => setQuestions([...questions, ''])}>
-            添加主动询问
+            添加追问主题
           </button>
           <div className="form-grid">
             <label className="form-grid__wide">

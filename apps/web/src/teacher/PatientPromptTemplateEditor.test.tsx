@@ -86,11 +86,11 @@ describe('PatientPromptTemplateEditor', () => {
     expect(await screen.findByText('默认表达风格已保存。')).toBeInTheDocument()
     expect(screen.getByText('最近由 测试教师 更新')).toBeInTheDocument()
 
-    fireEvent.change(screen.getByLabelText('主动询问 1'), {
+    fireEvent.change(screen.getByLabelText('追问主题 1'), {
       target: { value: '医生，这是什么问题？' },
     })
-    fireEvent.click(screen.getByRole('button', { name: '添加主动询问' }))
-    fireEvent.change(screen.getByLabelText('主动询问 3'), {
+    fireEvent.click(screen.getByRole('button', { name: '添加追问主题' }))
+    fireEvent.change(screen.getByLabelText('追问主题 3'), {
       target: { value: '平时需要注意什么？' },
     })
     fireEvent.change(screen.getByLabelText('默认主动问答收尾语'), {

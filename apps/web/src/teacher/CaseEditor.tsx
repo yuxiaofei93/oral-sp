@@ -599,11 +599,11 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
           <EditorCard id="patient-follow-up" title="检查后患者提问">
             <div className="patient-follow-up-config">
               <p className="section-help">
-                该对话会在首次完成体格检查后触发，但与体格检查内容分别配置。患者会一次询问一个问题；学生回答后再进入下一项。学生回答只保存为问诊记录，不做 AI 评分。
+                该对话会在首次完成体格检查后触发，但与体格检查内容分别配置。AI 会读取完整会话，跳过医生已经说明的主题，并自然生成下一个追问或收尾；学生回答只保存为问诊记录，不做 AI 评分。
               </p>
               <div className="form-grid">
                 <label>
-                  主动询问来源
+                  追问主题来源
                   <select
                     value={draft.patient_follow_up_mode}
                     onChange={(event) => setPatientFollowUpMode(
@@ -633,7 +633,7 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
                     {draft.patient_follow_up_questions.map((question, index) => (
                       <article className="repeat-item" key={`case-follow-up-${index}`}>
                         <div className="repeat-item__header">
-                          <strong>主动询问 {index + 1}</strong>
+                          <strong>追问主题 {index + 1}</strong>
                           <div>
                             <button type="button" disabled={index === 0} onClick={() => setPatientFollowUpQuestions(moveStringItem(draft.patient_follow_up_questions, index, -1))}>上移</button>
                             <button type="button" disabled={index === draft.patient_follow_up_questions.length - 1} onClick={() => setPatientFollowUpQuestions(moveStringItem(draft.patient_follow_up_questions, index, 1))}>下移</button>
@@ -641,7 +641,7 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
                           </div>
                         </div>
                         <input
-                          aria-label={`病例主动询问 ${index + 1}`}
+                          aria-label={`病例追问主题 ${index + 1}`}
                           maxLength={500}
                           value={question}
                           onChange={(event) => setPatientFollowUpQuestions(
@@ -654,7 +654,7 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
                     ))}
                   </div>
                   <button className="button button--secondary" type="button" onClick={() => setPatientFollowUpQuestions([...draft.patient_follow_up_questions, ''])}>
-                    添加主动询问
+                    添加追问主题
                   </button>
                   <div className="form-grid">
                     <label className="form-grid__wide">
