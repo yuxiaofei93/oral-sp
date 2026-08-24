@@ -22,7 +22,11 @@ from modules.cases.services import create_case_with_draft, publish_draft, update
 from modules.simulation.gateways import (
     FOLLOW_UP_ASK_ACTION,
     FOLLOW_UP_CLOSE_ACTION,
+    PATIENT_FOLLOW_UP_PROMPT_VERSION,
+    PATIENT_ROUTE_PROMPT_VERSION,
     PHYSICAL_EXAM_INTENT,
+    STUDENT_TURN_ANSWER_PATIENT,
+    STUDENT_TURN_ASK_PATIENT,
     FollowUpResult,
     GatewayError,
     GatewayResult,
@@ -85,6 +89,24 @@ def test_local_router_only_recognizes_an_explicit_oral_examination_request():
     assert request.intent == "physical_exam_request"
     assert request.confidence == 1.0
     assert symptom_question.intent == "patient_question"
+
+
+def test_local_router_keeps_doctor_questions_active_during_patient_follow_up():
+    gateway = PatientGateway()
+
+    patient_answer = gateway.route(
+        question="需要先做活体组织检查，等结果出来以后再决定治疗方案。",
+        facts=[],
+        history=[],
+    )
+    mixed_turn = gateway.route(
+        question="需要先做活体组织检查。您有药物过敏吗？",
+        facts=[],
+        history=[],
+    )
+
+    assert patient_answer.student_turn == STUDENT_TURN_ANSWER_PATIENT
+    assert mixed_turn.student_turn == STUDENT_TURN_ASK_PATIENT
 
 
 def make_user(identifier: str, role_code: str):
@@ -441,7 +463,7 @@ def test_semantic_router_maps_natural_question_without_teacher_keyword():
     assert len(gateway.histories[0]) == 14
     assert gateway.histories[0][0]["content"] == "第 1 轮学生问题"
     assert gateway.histories[0][-1]["content"] == "第 7 轮患者回答"
-    route_call = session.model_calls.get(prompt_version="patient-route-v2")
+    route_call = session.model_calls.get(prompt_version=PATIENT_ROUTE_PROMPT_VERSION)
     assert route_call.provider == "deepseek"
     assert route_call.matched_fact_codes == ["history.duration"]
     answer_call = session.model_calls.get(patient_message__isnull=False)
@@ -496,7 +518,7 @@ def test_unrelated_question_uses_system_default_response_after_empty_route():
         exchange.patient_message.content
         == "这个我不太清楚。要不我们还是聊聊我这次口腔不舒服的情况吧。"
     )
-    assert session.model_calls.filter(prompt_version="patient-route-v2").count() == 1
+    assert session.model_calls.filter(prompt_version=PATIENT_ROUTE_PROMPT_VERSION).count() == 1
     answer_call = session.model_calls.get(patient_message__isnull=False)
     assert answer_call.provider == "rules"
     assert answer_call.model == "unknown-fact-policy-v2"
@@ -528,7 +550,7 @@ def test_physical_exam_request_releases_once_reopens_and_is_traceably_scored():
     assert release.result_message.kind == MessageKind.PHYSICAL_EXAM_RESULT
     assert release.result_message.role == MessageRole.SYSTEM
     assert release.result_message.content == "全口牙龈红肿，探诊易出血。"
-    route_call = session.model_calls.get(prompt_version="patient-route-v2")
+    route_call = session.model_calls.get(prompt_version=PATIENT_ROUTE_PROMPT_VERSION)
     assert route_call.routed_intent == "physical_exam_request"
     assert float(route_call.route_confidence) == 1.0
     assert session.model_calls.filter(prompt_version="patient-answer-v5").count() == 0
@@ -630,6 +652,7 @@ class ContextAwareFollowUpGateway(PatientGateway):
                 model="tracking-router",
                 latency_ms=1,
                 intent=PHYSICAL_EXAM_INTENT,
+                student_turn=STUDENT_TURN_ASK_PATIENT,
             )
         self.route_histories.append(history)
         return RoutingResult(
@@ -638,6 +661,11 @@ class ContextAwareFollowUpGateway(PatientGateway):
             provider="test-provider",
             model="tracking-router",
             latency_ms=1,
+            student_turn=(
+                STUDENT_TURN_ASK_PATIENT
+                if "？" in question or "?" in question
+                else STUDENT_TURN_ANSWER_PATIENT
+            ),
         )
 
     def follow_up(
@@ -647,6 +675,7 @@ class ContextAwareFollowUpGateway(PatientGateway):
         questions,
         current_question_index,
         next_question_index,
+        eligible_question_indices,
         closing_text,
         patient_style,
     ):
@@ -656,6 +685,7 @@ class ContextAwareFollowUpGateway(PatientGateway):
                 "history": history,
                 "current_question_index": current_question_index,
                 "next_question_index": next_question_index,
+                "eligible_question_indices": eligible_question_indices,
             }
         )
         if current_question_index is None:
@@ -676,6 +706,7 @@ class ContextAwareFollowUpGateway(PatientGateway):
                 model="context-follow-up",
                 latency_ms=2,
             )
+        assert eligible_question_indices == []
         assert any("活体组织检查" in item["content"] for item in history)
         return FollowUpResult(
             action=FOLLOW_UP_CLOSE_ACTION,
@@ -687,10 +718,10 @@ class ContextAwareFollowUpGateway(PatientGateway):
         )
 
     def answer(self, *, question, facts, history, patient_style):
-        del question, history, patient_style
+        del history, patient_style
         self.answer_calls += 1
         return GatewayResult(
-            answer="差不多有三年了。",
+            answer=("没有，我没有药物过敏。" if "过敏" in question else "差不多有三年了。"),
             fact_codes=[facts[0].code],
             provider="test-provider",
             model="tracking-patient",
@@ -723,7 +754,7 @@ def test_patient_follow_up_skips_covered_topics_and_closes_naturally():
     ]
     assert messages[-1].content == "医生，我这个是什么病啊？"
     assert len(gateway.follow_up_calls) == 1
-    assert session.model_calls.filter(prompt_version="patient-follow-up-v1").count() == 1
+    assert session.model_calls.filter(prompt_version=PATIENT_FOLLOW_UP_PROMPT_VERSION).count() == 1
 
     first_answer = ask_patient(
         session=session,
@@ -734,7 +765,7 @@ def test_patient_follow_up_skips_covered_topics_and_closes_naturally():
     )
     assert first_answer.interaction_type == "patient_follow_up"
     assert first_answer.patient_message.content == "那这种情况接下来一般怎么处理呢？"
-    assert gateway.route_histories == []
+    assert len(gateway.route_histories) == 1
     assert gateway.answer_calls == 0
     assert len(gateway.follow_up_calls) == 2
 
@@ -753,24 +784,39 @@ def test_patient_follow_up_skips_covered_topics_and_closes_naturally():
     ).count() == 1
     assert len(gateway.follow_up_calls) == 2
 
-    second_answer = ask_patient(
+    doctor_question = ask_patient(
         session=session,
         student=student,
-        content="需要先做活体组织检查，等结果出来以后再决定治疗方案。",
+        content="需要先做活体组织检查，等结果出来以后再决定治疗方案。您有药物过敏吗？",
+        client_message_id="follow_up_doctor_question_02",
+        gateway=gateway,
+    )
+    assert doctor_question.interaction_type == "patient_answer"
+    assert doctor_question.patient_message.kind == MessageKind.CHAT
+    assert doctor_question.patient_message.content == "没有，我没有药物过敏。"
+    assert gateway.answer_calls == 1
+    assert len(gateway.follow_up_calls) == 2
+    progress = PatientFollowUpProgress.objects.get(session=session)
+    assert progress.status == PatientFollowUpStatus.AWAITING_ANSWER
+
+    closing = ask_patient(
+        session=session,
+        student=student,
+        content="检查方面就先按这个安排。",
         client_message_id="follow_up_answer_02",
         gateway=gateway,
     )
-    assert second_answer.patient_message.kind == MessageKind.PATIENT_FOLLOW_UP_CLOSING
-    assert second_answer.patient_message.content == (
+    assert closing.patient_message.kind == MessageKind.PATIENT_FOLLOW_UP_CLOSING
+    assert closing.patient_message.content == (
         "好的，那我先配合做活检，等结果出来以后再看后续，谢谢医生。"
     )
-    progress = PatientFollowUpProgress.objects.get(session=session)
+    progress.refresh_from_db()
     assert progress.status == PatientFollowUpStatus.COMPLETED
-    assert gateway.route_histories == []
-    assert gateway.answer_calls == 0
+    assert len(gateway.route_histories) == 3
+    assert gateway.answer_calls == 1
     assert len(gateway.follow_up_calls) == 3
     assert session.messages.filter(kind=MessageKind.PATIENT_FOLLOW_UP_QUESTION).count() == 2
-    assert session.model_calls.filter(prompt_version="patient-follow-up-v1").count() == 3
+    assert session.model_calls.filter(prompt_version=PATIENT_FOLLOW_UP_PROMPT_VERSION).count() == 3
 
     normal_exchange = ask_patient(
         session=session,
@@ -780,10 +826,13 @@ def test_patient_follow_up_skips_covered_topics_and_closes_naturally():
         gateway=gateway,
     )
     assert normal_exchange.interaction_type == "patient_answer"
-    assert gateway.answer_calls == 1
-    flattened_history = [item["content"] for item in gateway.route_histories[0]]
+    assert gateway.answer_calls == 2
+    flattened_history = [item["content"] for item in gateway.route_histories[-1]]
     assert "医生，我这个是什么病啊？" in flattened_history
-    assert "需要先做活体组织检查，等结果出来以后再决定治疗方案。" in flattened_history
+    assert (
+        "需要先做活体组织检查，等结果出来以后再决定治疗方案。您有药物过敏吗？"
+        in flattened_history
+    )
 
     reopened = ask_patient(
         session=session,
@@ -823,7 +872,7 @@ def test_patient_follow_up_falls_back_to_configured_question_when_model_fails():
         kind=MessageKind.PATIENT_FOLLOW_UP_QUESTION,
         content="医生，我这个是什么病啊？",
     ).count() == 1
-    call = session.model_calls.get(prompt_version="patient-follow-up-v1")
+    call = session.model_calls.get(prompt_version=PATIENT_FOLLOW_UP_PROMPT_VERSION)
     assert call.status == ModelCallStatus.FAILED
     assert call.error_code == "follow_up_unavailable"
 

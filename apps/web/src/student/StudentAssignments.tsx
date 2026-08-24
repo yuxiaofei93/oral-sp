@@ -423,7 +423,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
           {session.status === 'active' ? (
             <form className="question-form" onSubmit={handleQuestion}>
               <label className="visually-hidden" htmlFor="patient-question">
-                {awaitingPatientFollowUp ? '回复患者' : '向患者提问'}
+                {awaitingPatientFollowUp ? '回复患者或继续问诊' : '向患者提问'}
               </label>
               <div>
                 <input
@@ -435,7 +435,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
                     setQuestion(event.target.value)
                     if (pendingQuestion?.content !== event.target.value.trim()) setPendingQuestion(null)
                   }}
-                  placeholder={awaitingPatientFollowUp ? '回复患者…' : '输入你想向患者了解的问题…'}
+                  placeholder={awaitingPatientFollowUp ? '回复患者，或继续向患者提问…' : '输入你想向患者了解的问题…'}
                   maxLength={2000}
                   autoComplete="off"
                   required

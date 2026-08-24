@@ -17,6 +17,7 @@ from .gateways import (
     PATIENT_FOLLOW_UP_PROMPT_VERSION,
     PATIENT_ROUTE_PROMPT_VERSION,
     PHYSICAL_EXAM_INTENT,
+    STUDENT_TURN_ANSWER_PATIENT,
     FollowUpResult,
     GatewayError,
     GatewayResult,
@@ -24,6 +25,7 @@ from .gateways import (
     PatientGateway,
     RoutingResult,
     answer_repeats_written_fact,
+    covered_follow_up_question_indices,
     follow_up_request_hash,
     get_patient_gateway,
     request_hash,
@@ -534,16 +536,17 @@ def _existing_interaction_type(student_message: Message) -> str:
 def _fallback_follow_up_result(
     *,
     questions: list[str],
-    next_question_index: int,
+    eligible_question_indices: list[int],
     closing_text: str,
     provider: str = "rules",
     model: str = "follow-up-queue-fallback-v1",
 ) -> FollowUpResult:
-    if next_question_index < len(questions):
+    if eligible_question_indices:
+        question_index = eligible_question_indices[0]
         return FollowUpResult(
             action=FOLLOW_UP_ASK_ACTION,
-            message=questions[next_question_index],
-            question_index=next_question_index,
+            message=questions[question_index],
+            question_index=question_index,
             provider=provider,
             model=model,
             latency_ms=1,
@@ -568,11 +571,27 @@ def _decide_patient_follow_up(
     closing_text: str,
     patient_style: str,
 ) -> FollowUpDecisionOutcome:
+    covered_indices = covered_follow_up_question_indices(
+        history=history,
+        questions=questions,
+    )
+    eligible_question_indices = [
+        index
+        for index in range(next_question_index, len(questions))
+        if index not in covered_indices
+    ]
+    if (
+        current_question_index is not None
+        and current_question_index not in covered_indices
+        and current_question_index not in eligible_question_indices
+    ):
+        eligible_question_indices.insert(0, current_question_index)
     hashed_request = follow_up_request_hash(
         history=history,
         questions=questions,
         current_question_index=current_question_index,
         next_question_index=next_question_index,
+        eligible_question_indices=eligible_question_indices,
         closing_text=closing_text,
         patient_style=patient_style,
     )
@@ -584,12 +603,11 @@ def _decide_patient_follow_up(
             questions=questions,
             current_question_index=current_question_index,
             next_question_index=next_question_index,
+            eligible_question_indices=eligible_question_indices,
             closing_text=closing_text,
             patient_style=patient_style,
         )
-        valid_indices = set(range(next_question_index, len(questions)))
-        if current_question_index is not None:
-            valid_indices.add(current_question_index)
+        valid_indices = set(eligible_question_indices)
         if not result.message.strip() or len(result.message) > 500:
             raise GatewayError(
                 "患者追问控制器返回了无效内容。",
@@ -635,7 +653,7 @@ def _decide_patient_follow_up(
         return FollowUpDecisionOutcome(
             result=_fallback_follow_up_result(
                 questions=questions,
-                next_question_index=next_question_index,
+                eligible_question_indices=eligible_question_indices,
                 closing_text=closing_text,
                 provider=provider,
                 model=model,
@@ -918,14 +936,6 @@ def ask_patient(
     gateway: PatientGateway | None = None,
 ) -> ExchangeResult:
     require_active_session(session=session, student=student)
-    follow_up_exchange = _patient_follow_up_exchange(
-        session=session,
-        content=content.strip(),
-        client_message_id=client_message_id,
-        gateway=gateway,
-    )
-    if follow_up_exchange:
-        return follow_up_exchange
     student_message, reused = _create_student_message(
         session=session,
         content=content.strip(),
@@ -1033,6 +1043,16 @@ def ask_patient(
             reused,
             interaction_type,
         )
+
+    if route.student_turn == STUDENT_TURN_ANSWER_PATIENT:
+        follow_up_exchange = _patient_follow_up_exchange(
+            session=session,
+            content=content.strip(),
+            client_message_id=client_message_id,
+            gateway=patient_gateway,
+        )
+        if follow_up_exchange:
+            return follow_up_exchange
 
     selected_facts = [fact_by_code[code] for code in route.fact_codes]
     if not selected_facts:

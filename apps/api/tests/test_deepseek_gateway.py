@@ -139,7 +139,8 @@ def test_deepseek_patient_gateway_routes_semantic_question_to_fact_code(monkeypa
                         "finish_reason": "stop",
                         "message": {
                             "content": (
-                                '{"fact_codes":["history.duration"],'
+                                '{"turn_type":"ask_patient",'
+                                '"fact_codes":["history.duration"],'
                                 '"confidence":0.96}'
                             )
                         },
@@ -168,6 +169,7 @@ def test_deepseek_patient_gateway_routes_semantic_question_to_fact_code(monkeypa
     assert "病程约三年" in captured["body"]["messages"][1]["content"]
     assert result.fact_codes == ["history.duration"]
     assert result.confidence == 0.96
+    assert result.student_turn == "ask_patient"
     assert result.input_tokens == 80
 
 
@@ -176,8 +178,10 @@ def test_deepseek_router_recognizes_only_confident_physical_exam_requests(monkey
     captured = []
     responses = iter(
         [
-            '{"intent":"physical_exam_request","fact_codes":[],"confidence":0.91}',
-            '{"intent":"physical_exam_request","fact_codes":[],"confidence":0.70}',
+            '{"intent":"physical_exam_request","turn_type":"ask_patient",'
+            '"fact_codes":[],"confidence":0.91}',
+            '{"intent":"physical_exam_request","turn_type":"ask_patient",'
+            '"fact_codes":[],"confidence":0.70}',
         ]
     )
 
@@ -261,6 +265,7 @@ def test_deepseek_follow_up_skips_topics_covered_anywhere_in_full_history(monkey
         ],
         current_question_index=1,
         next_question_index=2,
+        eligible_question_indices=[1, 2],
         closing_text="好的，我明白了，谢谢医生。",
         patient_style="回答自然、简短。",
     )
