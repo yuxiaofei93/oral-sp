@@ -30,6 +30,7 @@ from .gateways import (
     get_patient_gateway,
     request_hash,
     spoken_patient_fallback,
+    student_turn_asks_patient,
 )
 from .models import (
     AssignmentStatus,
@@ -1044,7 +1045,15 @@ def ask_patient(
             interaction_type,
         )
 
-    if route.student_turn == STUDENT_TURN_ANSWER_PATIENT:
+    # A semantic router can occasionally treat a terse diagnosis or plan (for
+    # example, "牙龈炎") as a new patient question. While a patient follow-up is
+    # pending, an empty fact route plus no question-like language is safer to
+    # handle as the doctor's answer. _patient_follow_up_exchange still verifies
+    # the server-side progress state, so this does not affect ordinary turns.
+    should_continue_follow_up = route.student_turn == STUDENT_TURN_ANSWER_PATIENT or (
+        not route.fact_codes and not student_turn_asks_patient(content)
+    )
+    if should_continue_follow_up:
         follow_up_exchange = _patient_follow_up_exchange(
             session=session,
             content=content.strip(),

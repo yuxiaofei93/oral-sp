@@ -729,6 +729,83 @@ class ContextAwareFollowUpGateway(PatientGateway):
         )
 
 
+class TerseAnswerMisclassifiedGateway(ContextAwareFollowUpGateway):
+    def route(self, *, question, facts, history, physical_exam_available=False):
+        if question in ("牙龈炎", "您今天坐什么交通工具来的？"):
+            self.route_histories.append(history)
+            return RoutingResult(
+                fact_codes=[],
+                confidence=0.9,
+                provider="test-provider",
+                model="misclassifying-router",
+                latency_ms=1,
+                student_turn=STUDENT_TURN_ASK_PATIENT,
+            )
+        return super().route(
+            question=question,
+            facts=facts,
+            history=history,
+            physical_exam_available=physical_exam_available,
+        )
+
+
+@pytest.mark.django_db
+def test_terse_diagnosis_answer_continues_pending_patient_follow_up():
+    _, student, assignment = make_exam_data(
+        suffix="6",
+        patient_follow_up_mode="default",
+    )
+    session = start_session(assignment=assignment, student=student).session
+    gateway = TerseAnswerMisclassifiedGateway()
+    released = ask_patient(
+        session=session,
+        student=student,
+        content="可以检查一下您的口腔吗？",
+        client_message_id="terse_answer_exam_request_01",
+        gateway=gateway,
+    )
+    assert released.interaction_type == "physical_exam_released"
+    assert session.messages.filter(
+        kind=MessageKind.PATIENT_FOLLOW_UP_QUESTION,
+        content="医生，我这个是什么病啊？",
+    ).exists()
+
+    answer = ask_patient(
+        session=session,
+        student=student,
+        content="牙龈炎",
+        client_message_id="terse_diagnosis_answer_01",
+        gateway=gateway,
+    )
+
+    assert answer.interaction_type == "patient_follow_up"
+    assert answer.patient_message.kind == MessageKind.PATIENT_FOLLOW_UP_QUESTION
+    assert answer.patient_message.content == "那这种情况接下来一般怎么处理呢？"
+    assert answer.patient_message.content != (
+        "这个我不太清楚。要不我们还是聊聊我这次口腔不舒服的情况吧。"
+    )
+    assert gateway.answer_calls == 0
+    assert len(gateway.follow_up_calls) == 2
+
+    doctor_question = ask_patient(
+        session=session,
+        student=student,
+        content="您今天坐什么交通工具来的？",
+        client_message_id="question_during_follow_up_01",
+        gateway=gateway,
+    )
+
+    assert doctor_question.interaction_type == "patient_answer"
+    assert doctor_question.patient_message.kind == MessageKind.CHAT
+    assert doctor_question.patient_message.content == (
+        "这个我不太清楚。要不我们还是聊聊我这次口腔不舒服的情况吧。"
+    )
+    assert len(gateway.follow_up_calls) == 2
+    assert PatientFollowUpProgress.objects.get(session=session).status == (
+        PatientFollowUpStatus.AWAITING_ANSWER
+    )
+
+
 @pytest.mark.django_db
 def test_patient_follow_up_skips_covered_topics_and_closes_naturally():
     _, student, assignment = make_exam_data(

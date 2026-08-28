@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from modules.cases.prompts import DEFAULT_PATIENT_STYLE, IMMUTABLE_PATIENT_POLICY
 
 PATIENT_ANSWER_PROMPT_VERSION = "patient-answer-v5"
-PATIENT_ROUTE_PROMPT_VERSION = "patient-route-v3"
+PATIENT_ROUTE_PROMPT_VERSION = "patient-route-v4"
 PATIENT_FOLLOW_UP_PROMPT_VERSION = "patient-follow-up-v2"
 PATIENT_QUESTION_INTENT = "patient_question"
 PHYSICAL_EXAM_INTENT = "physical_exam_request"
@@ -455,7 +455,10 @@ class OpenAICompatiblePatientGateway(PatientGateway):
                         "同时判断学生当前消息的对话方向：只要其中包含向患者提出的问题或需要"
                         "患者回应的请求，即使同一句也回答了患者的问题，turn_type 都选择"
                         "ask_patient；只有单纯向患者解释、告知或回答而不要求患者回应时，才选择"
-                        "answer_patient。"
+                        "answer_patient。必须结合最近一条患者消息判断省略语境：患者刚问是什么病、"
+                        "怎么治疗或还要做什么检查时，学生只回复疾病名称、治疗名称、检查名称或"
+                        "其他简短名词短语（例如‘牙龈炎’），仍是对患者的回答，必须选择"
+                        "answer_patient，不能因为没有完整句子而选择 ask_patient。"
                         "当且仅当学生明确提出由自己查看、检查患者口腔，或征求进行口腔检查的"
                         "许可时，选择 physical_exam_request；询问患者自己是否看见红肿、牙齿"
                         "是否松动等症状仍属于 patient_question。"

@@ -165,6 +165,7 @@ def test_deepseek_patient_gateway_routes_semantic_question_to_fact_code(monkeypa
     )
 
     assert captured["body"]["thinking"] == {"type": "disabled"}
+    assert "例如‘牙龈炎’" in captured["body"]["messages"][0]["content"]
     assert "不舒服从什么时候开始的" in captured["body"]["messages"][1]["content"]
     assert "病程约三年" in captured["body"]["messages"][1]["content"]
     assert result.fact_codes == ["history.duration"]
