@@ -71,6 +71,7 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
   const [revision, setRevision] = useState(0)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved')
   const [manualSaving, setManualSaving] = useState(false)
+  const [manualSaveConfirmed, setManualSaveConfirmed] = useState(false)
   const [mediaBusy, setMediaBusy] = useState(false)
   const [mediaConfirmed, setMediaConfirmed] = useState(false)
   const [error, setError] = useState('')
@@ -89,6 +90,7 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
     setDraft(updated)
     setRevision(nextRevision)
     setSaveStatus('dirty')
+    setManualSaveConfirmed(false)
     setError('')
   }
 
@@ -258,9 +260,10 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
   async function handleSave() {
     clearAutoSaveTimer()
     setManualSaving(true)
+    setManualSaveConfirmed(false)
     setError('')
     try {
-      await persistLatestDraft()
+      if (await persistLatestDraft()) setManualSaveConfirmed(true)
     } finally {
       setManualSaving(false)
     }
@@ -342,7 +345,9 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
         ? '修改将在片刻后自动保存'
         : saveStatus === 'error'
           ? '自动保存失败'
-          : '已自动保存'
+          : manualSaveConfirmed
+            ? '病例已保存'
+            : '已自动保存'
 
   return (
     <section className="case-editor" aria-labelledby="case-editor-title">

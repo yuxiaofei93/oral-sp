@@ -349,5 +349,16 @@ describe('CaseEditor', () => {
     await waitFor(() => expect(requestOrder).toEqual(['save']))
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.queryByText('正在保存…')).not.toBeInTheDocument()
+    expect(screen.getByText('病例已保存')).toBeInTheDocument()
+  })
+
+  it('confirms a manual save when the draft was already automatically saved', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+
+    render(<CaseEditor initialDraft={draft} onClose={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: '保存病例' }))
+
+    expect(await screen.findByText('病例已保存')).toBeInTheDocument()
+    expect(fetchSpy).not.toHaveBeenCalled()
   })
 })
