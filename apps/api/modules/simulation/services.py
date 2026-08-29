@@ -8,11 +8,21 @@ from django.utils import timezone
 
 from modules.accounts.models import RoleCode
 from modules.cases.models import DisclosureMode, PhysicalExam, VersionStatus
+from modules.cases.prompts import (
+    INTERVIEW_END_CLARIFICATION_QUESTION,
+    INTERVIEW_END_CONFIRMATION_QUESTION,
+    INTERVIEW_END_CONFIRMED_RESPONSE,
+    INTERVIEW_END_CONTINUE_RESPONSE,
+)
 from modules.cases.services import effective_patient_follow_up, effective_patient_style
 
 from .gateways import (
     FOLLOW_UP_ASK_ACTION,
     FOLLOW_UP_CLOSE_ACTION,
+    INTERVIEW_END_AMBIGUOUS_ACTION,
+    INTERVIEW_END_CONFIRM_ACTION,
+    INTERVIEW_END_CONTINUE_ACTION,
+    INTERVIEW_END_PROMPT_VERSION,
     PATIENT_ANSWER_PROMPT_VERSION,
     PATIENT_FOLLOW_UP_PROMPT_VERSION,
     PATIENT_ROUTE_PROMPT_VERSION,
@@ -21,6 +31,7 @@ from .gateways import (
     FollowUpResult,
     GatewayError,
     GatewayResult,
+    InterviewEndResult,
     PatientFact,
     PatientGateway,
     RoutingResult,
@@ -28,6 +39,7 @@ from .gateways import (
     covered_follow_up_question_indices,
     follow_up_request_hash,
     get_patient_gateway,
+    interview_end_request_hash,
     request_hash,
     spoken_patient_fallback,
     student_turn_asks_patient,
@@ -36,6 +48,8 @@ from .models import (
     AssignmentStatus,
     AssignmentStudent,
     CaseAssignment,
+    InterviewEndEvent,
+    InterviewStatus,
     Message,
     MessageKind,
     MessageRole,
@@ -117,6 +131,20 @@ class FollowUpDecisionOutcome:
     request_hash: str
     call_status: str
     call_error: str = ""
+
+
+@dataclass(frozen=True)
+class InterviewEndDecisionOutcome:
+    result: InterviewEndResult
+    request_hash: str
+    call_status: str
+    call_error: str = ""
+
+
+@dataclass(frozen=True)
+class RequestInterviewEndResult:
+    patient_message: Message
+    reused: bool
 
 
 def create_assignment(
@@ -402,6 +430,8 @@ def _create_student_message(*, session: SimulationSession, content: str, client_
         ).first()
         if existing:
             return existing, True
+        if locked.interview_status == InterviewStatus.ENDED:
+            raise SessionLockedError("问诊对话已经结束，不能继续向患者提问。")
 
         locked.last_message_sequence += 1
         locked.save(update_fields=["last_message_sequence", "updated_at"])
@@ -531,6 +561,12 @@ def _existing_interaction_type(student_message: Message) -> str:
         MessageKind.PATIENT_FOLLOW_UP_CLOSING,
     ):
         return "patient_follow_up"
+    if reply and reply.kind == MessageKind.INTERVIEW_END_CLOSING:
+        return "interview_end_confirmed"
+    if reply and reply.kind == MessageKind.INTERVIEW_END_CONTINUE:
+        return "interview_end_continued"
+    if reply and reply.kind == MessageKind.INTERVIEW_END_CONFIRMATION:
+        return "interview_end_clarification"
     return "patient_answer"
 
 
@@ -928,6 +964,242 @@ def _save_physical_exam_response(
         return consent_message, interaction_type
 
 
+def request_interview_end(
+    *,
+    session: SimulationSession,
+    student,
+) -> RequestInterviewEndResult:
+    if session.student_id != student.id:
+        raise AssignmentUnavailableError("无权访问该问诊会话。")
+    with transaction.atomic():
+        locked = SimulationSession.objects.select_for_update().select_related("assignment").get(
+            pk=session.pk
+        )
+        if _expire_if_needed(locked):
+            raise SessionExpiredError("考试时间已经结束，当前内容已自动保存。")
+        if locked.status != SessionStatus.ACTIVE or locked.stage != SessionStage.INTERVIEW:
+            raise SessionLockedError("该问诊会话已经结束。")
+        if locked.interview_status == InterviewStatus.ENDED:
+            raise SessionLockedError("问诊对话已经确认结束。")
+        if Message.objects.filter(
+            session=locked,
+            role=MessageRole.STUDENT,
+            response_status=ResponseStatus.PROCESSING,
+        ).exists():
+            raise SessionLockedError("仍有患者回答正在生成，请等待回答完成后再结束问诊。")
+        if locked.interview_status == InterviewStatus.AWAITING_END_CONFIRMATION:
+            existing = (
+                Message.objects.filter(
+                    session=locked,
+                    kind=MessageKind.INTERVIEW_END_CONFIRMATION,
+                )
+                .order_by("-sequence")
+                .first()
+            )
+            if existing is None:
+                raise SessionLockedError("问诊结束确认状态异常，请刷新后重试。")
+            return RequestInterviewEndResult(existing, True)
+
+        locked.last_message_sequence += 1
+        patient_message = Message.objects.create(
+            session=locked,
+            sequence=locked.last_message_sequence,
+            role=MessageRole.PATIENT,
+            kind=MessageKind.INTERVIEW_END_CONFIRMATION,
+            content=INTERVIEW_END_CONFIRMATION_QUESTION,
+        )
+        locked.interview_status = InterviewStatus.AWAITING_END_CONFIRMATION
+        locked.interview_ended_at = None
+        locked.save(
+            update_fields=[
+                "last_message_sequence",
+                "interview_status",
+                "interview_ended_at",
+                "updated_at",
+            ]
+        )
+        return RequestInterviewEndResult(patient_message, False)
+
+
+def _decide_interview_end(
+    *,
+    gateway: PatientGateway | None,
+    response: str,
+    history: list[dict],
+) -> InterviewEndDecisionOutcome:
+    hashed_request = interview_end_request_hash(response=response, history=history)
+    active_gateway = gateway
+    try:
+        active_gateway = active_gateway or get_patient_gateway()
+        result = active_gateway.classify_interview_end(
+            response=response,
+            history=history,
+        )
+        if result.action not in (
+            INTERVIEW_END_CONFIRM_ACTION,
+            INTERVIEW_END_CONTINUE_ACTION,
+            INTERVIEW_END_AMBIGUOUS_ACTION,
+        ):
+            raise GatewayError(
+                "问诊结束判断返回了未知动作。",
+                code="invalid_end_result",
+            )
+        return InterviewEndDecisionOutcome(
+            result=result,
+            request_hash=hashed_request,
+            call_status=ModelCallStatus.SUCCEEDED,
+        )
+    except GatewayError as error:
+        fallback = PatientGateway().classify_interview_end(
+            response=response,
+            history=history,
+        )
+        client = getattr(active_gateway, "client", None)
+        return InterviewEndDecisionOutcome(
+            result=InterviewEndResult(
+                action=fallback.action,
+                confidence=fallback.confidence,
+                provider=(
+                    getattr(client, "provider", "")
+                    or os.environ.get("LLM_PROVIDER", "unavailable")
+                ),
+                model=(
+                    getattr(client, "model", "")
+                    or os.environ.get("LLM_MODEL", "unavailable")
+                ),
+                latency_ms=fallback.latency_ms,
+            ),
+            request_hash=hashed_request,
+            call_status=ModelCallStatus.FAILED,
+            call_error=error.code,
+        )
+
+
+def _save_interview_end_exchange(
+    *,
+    student_message: Message,
+    outcome: InterviewEndDecisionOutcome,
+) -> ExchangeResult:
+    result = outcome.result
+    with transaction.atomic():
+        locked_session = SimulationSession.objects.select_for_update().get(
+            pk=student_message.session_id
+        )
+        locked_student = Message.objects.select_for_update().get(pk=student_message.pk)
+        existing = Message.objects.filter(reply_to=locked_student).first()
+        if existing:
+            return ExchangeResult(
+                locked_student,
+                existing,
+                True,
+                _existing_interaction_type(locked_student),
+            )
+        if (
+            locked_session.status != SessionStatus.ACTIVE
+            or locked_session.stage != SessionStage.INTERVIEW
+        ):
+            locked_student.response_status = ResponseStatus.FAILED
+            locked_student.error_code = "session_ended"
+            locked_student.save(update_fields=["response_status", "error_code"])
+            raise SessionExpiredError("会话已结束，本次结束确认未写入考试记录。")
+        if locked_session.interview_status != InterviewStatus.AWAITING_END_CONFIRMATION:
+            locked_student.response_status = ResponseStatus.FAILED
+            locked_student.error_code = "end_confirmation_not_pending"
+            locked_student.save(update_fields=["response_status", "error_code"])
+            raise SessionLockedError("当前没有等待回答的问诊结束确认。")
+
+        confirmation_question = (
+            Message.objects.filter(
+                session=locked_session,
+                kind=MessageKind.INTERVIEW_END_CONFIRMATION,
+                sequence__lt=locked_student.sequence,
+            )
+            .order_by("-sequence")
+            .first()
+        )
+        if confirmation_question is None:
+            raise SessionLockedError("找不到本次问诊结束确认问题。")
+
+        now = timezone.now()
+        if result.action == INTERVIEW_END_CONFIRM_ACTION:
+            kind = MessageKind.INTERVIEW_END_CLOSING
+            content = INTERVIEW_END_CONFIRMED_RESPONSE
+            interaction_type = "interview_end_confirmed"
+            locked_session.interview_status = InterviewStatus.ENDED
+            locked_session.interview_ended_at = now
+        elif result.action == INTERVIEW_END_CONTINUE_ACTION:
+            kind = MessageKind.INTERVIEW_END_CONTINUE
+            content = INTERVIEW_END_CONTINUE_RESPONSE
+            interaction_type = "interview_end_continued"
+            locked_session.interview_status = InterviewStatus.INTERVIEWING
+            locked_session.interview_ended_at = None
+        else:
+            kind = MessageKind.INTERVIEW_END_CONFIRMATION
+            content = INTERVIEW_END_CLARIFICATION_QUESTION
+            interaction_type = "interview_end_clarification"
+
+        locked_session.last_message_sequence += 1
+        patient_message = Message.objects.create(
+            session=locked_session,
+            sequence=locked_session.last_message_sequence,
+            role=MessageRole.PATIENT,
+            kind=kind,
+            content=content,
+            reply_to=locked_student,
+        )
+        locked_session.save(
+            update_fields=[
+                "last_message_sequence",
+                "interview_status",
+                "interview_ended_at",
+                "updated_at",
+            ]
+        )
+        if result.action == INTERVIEW_END_CONFIRM_ACTION:
+            InterviewEndEvent.objects.create(
+                session=locked_session,
+                confirmation_question=confirmation_question,
+                confirmation_response=locked_student,
+            )
+        locked_student.response_status = ResponseStatus.COMPLETED
+        locked_student.error_code = outcome.call_error
+        locked_student.save(update_fields=["response_status", "error_code"])
+        ModelCall.objects.create(
+            session=locked_session,
+            student_message=locked_student,
+            patient_message=patient_message,
+            provider=result.provider,
+            model=result.model,
+            prompt_version=INTERVIEW_END_PROMPT_VERSION,
+            request_hash=outcome.request_hash,
+            matched_fact_codes=[],
+            routed_intent=result.action,
+            route_confidence=result.confidence,
+            status=outcome.call_status,
+            latency_ms=result.latency_ms,
+            input_tokens=result.input_tokens,
+            output_tokens=result.output_tokens,
+            error_code=outcome.call_error,
+        )
+        return ExchangeResult(
+            locked_student,
+            patient_message,
+            False,
+            interaction_type,
+        )
+
+
+def _resume_interview_after_end_confirmation(*, session: SimulationSession) -> None:
+    with transaction.atomic():
+        locked = SimulationSession.objects.select_for_update().get(pk=session.pk)
+        if locked.interview_status == InterviewStatus.AWAITING_END_CONFIRMATION:
+            locked.interview_status = InterviewStatus.INTERVIEWING
+            locked.interview_ended_at = None
+            locked.save(
+                update_fields=["interview_status", "interview_ended_at", "updated_at"]
+            )
+
+
 def ask_patient(
     *,
     session: SimulationSession,
@@ -961,6 +1233,22 @@ def ask_patient(
     facts = _patient_facts(session)
     history = _conversation_history(session=session, current_message=student_message)
     patient_gateway = gateway
+    interview_status = SimulationSession.objects.values_list(
+        "interview_status", flat=True
+    ).get(pk=session.pk)
+    if (
+        interview_status == InterviewStatus.AWAITING_END_CONFIRMATION
+        and not student_turn_asks_patient(content)
+    ):
+        end_outcome = _decide_interview_end(
+            gateway=patient_gateway,
+            response=content.strip(),
+            history=history,
+        )
+        return _save_interview_end_exchange(
+            student_message=student_message,
+            outcome=end_outcome,
+        )
     try:
         physical_exam_available = bool(
             session.case_version.physical_exam.findings_text.strip()
@@ -1015,6 +1303,19 @@ def ask_patient(
             error_code=error.code,
         )
         raise ModelUnavailableError("患者语义理解模型暂时不可用，请稍后重试。") from error
+
+    if interview_status == InterviewStatus.AWAITING_END_CONFIRMATION:
+        if route.student_turn == STUDENT_TURN_ANSWER_PATIENT:
+            end_outcome = _decide_interview_end(
+                gateway=patient_gateway,
+                response=content.strip(),
+                history=history,
+            )
+            return _save_interview_end_exchange(
+                student_message=student_message,
+                outcome=end_outcome,
+            )
+        _resume_interview_after_end_confirmation(session=session)
 
     if route.intent == PHYSICAL_EXAM_INTENT and route.confidence >= 0.75:
         follow_up_outcome = None
@@ -1236,6 +1537,8 @@ def complete_session(
             response_status=ResponseStatus.PROCESSING,
         ).exists():
             raise SessionLockedError("仍有患者回答正在生成，请等待回答完成后再交卷。")
+        elif locked.interview_status != InterviewStatus.ENDED:
+            raise SessionLockedError("请先结束问诊，并明确回复患者的结束确认问题。")
         else:
             specialty_exam = ""
             if PhysicalExamRelease.objects.filter(session=locked).exists():

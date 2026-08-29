@@ -97,6 +97,12 @@ class SessionStage(models.TextChoices):
     COMPLETED = "completed", "已完成"
 
 
+class InterviewStatus(models.TextChoices):
+    INTERVIEWING = "interviewing", "问诊中"
+    AWAITING_END_CONFIRMATION = "awaiting_end_confirmation", "等待结束确认"
+    ENDED = "ended", "问诊对话已结束"
+
+
 class SimulationSession(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     assignment = models.ForeignKey(
@@ -124,8 +130,14 @@ class SimulationSession(models.Model):
         choices=SessionStage.choices,
         default=SessionStage.INTERVIEW,
     )
+    interview_status = models.CharField(
+        max_length=32,
+        choices=InterviewStatus.choices,
+        default=InterviewStatus.INTERVIEWING,
+    )
     started_at = models.DateTimeField()
     deadline_at = models.DateTimeField()
+    interview_ended_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
     retention_expires_at = models.DateTimeField()
     last_message_sequence = models.PositiveIntegerField(default=0)
@@ -173,6 +185,9 @@ class MessageKind(models.TextChoices):
     PHYSICAL_EXAM_RESULT = "physical_exam_result", "体格检查结果"
     PATIENT_FOLLOW_UP_QUESTION = "patient_follow_up_question", "患者主动询问"
     PATIENT_FOLLOW_UP_CLOSING = "patient_follow_up_closing", "患者主动问答收尾"
+    INTERVIEW_END_CONFIRMATION = "interview_end_confirmation", "患者确认问诊是否结束"
+    INTERVIEW_END_CONTINUE = "interview_end_continue", "患者继续问诊回应"
+    INTERVIEW_END_CLOSING = "interview_end_closing", "问诊结束回应"
 
 
 class ResponseStatus(models.TextChoices):
@@ -254,6 +269,25 @@ class Message(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValidationError("已发送消息不可删除。")
+
+
+class InterviewEndEvent(models.Model):
+    session = models.OneToOneField(
+        SimulationSession,
+        on_delete=models.CASCADE,
+        related_name="interview_end_event",
+    )
+    confirmation_question = models.ForeignKey(
+        Message,
+        on_delete=models.PROTECT,
+        related_name="triggered_interview_end_events",
+    )
+    confirmation_response = models.OneToOneField(
+        Message,
+        on_delete=models.PROTECT,
+        related_name="confirmed_interview_end_event",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
 
 
 class PhysicalExamRelease(models.Model):

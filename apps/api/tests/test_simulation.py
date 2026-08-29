@@ -22,6 +22,7 @@ from modules.cases.services import create_case_with_draft, publish_draft, update
 from modules.simulation.gateways import (
     FOLLOW_UP_ASK_ACTION,
     FOLLOW_UP_CLOSE_ACTION,
+    INTERVIEW_END_PROMPT_VERSION,
     PATIENT_FOLLOW_UP_PROMPT_VERSION,
     PATIENT_ROUTE_PROMPT_VERSION,
     PHYSICAL_EXAM_INTENT,
@@ -35,6 +36,8 @@ from modules.simulation.gateways import (
 )
 from modules.simulation.models import (
     AssignmentStudent,
+    InterviewEndEvent,
+    InterviewStatus,
     Message,
     MessageKind,
     MessageRole,
@@ -61,6 +64,7 @@ from modules.simulation.services import (
     close_assignment,
     complete_session,
     create_assignment,
+    request_interview_end,
     save_case_draft,
     start_session,
 )
@@ -242,6 +246,21 @@ def make_exam_data(*, suffix="1", patient_prompt="", patient_follow_up_mode="dis
     return teacher, student, assignment
 
 
+def confirm_interview_end(*, session, student, client_message_id="end_confirmation_01"):
+    requested = request_interview_end(session=session, student=student)
+    exchange = ask_patient(
+        session=session,
+        student=student,
+        content="是的",
+        client_message_id=client_message_id,
+    )
+    session.refresh_from_db()
+    assert requested.patient_message.content == "医生，我今天的诊疗结束了吗？"
+    assert exchange.interaction_type == "interview_end_confirmed"
+    assert session.interview_status == InterviewStatus.ENDED
+    return exchange
+
+
 @pytest.mark.django_db
 def test_teacher_assignment_snapshots_roster_and_student_response_hides_answers():
     teacher, student, assignment = make_exam_data(suffix="1")
@@ -301,6 +320,7 @@ def test_session_start_resumes_active_but_never_grants_second_attempt():
     assert second.created is False
     assert second.session.id == first.session.id
 
+    confirm_interview_end(session=first.session, student=student)
     complete_session(
         session=first.session,
         student=student,
@@ -342,6 +362,126 @@ def test_question_is_idempotent_and_sent_messages_are_immutable():
         first.student_message.save()
     with pytest.raises(ValidationError):
         first.student_message.delete()
+
+
+@pytest.mark.django_db
+def test_interview_end_confirmation_controls_conversation_state_and_emits_event():
+    _, student, assignment = make_exam_data(suffix="4")
+    session = start_session(assignment=assignment, student=student).session
+
+    with pytest.raises(SessionLockedError, match="明确回复患者"):
+        complete_session(
+            session=session,
+            student=student,
+            case_record=case_record_payload(correct=True),
+            expected_revision=0,
+        )
+
+    first_request = request_interview_end(session=session, student=student)
+    repeated_request = request_interview_end(session=session, student=student)
+    session.refresh_from_db()
+    assert first_request.reused is False
+    assert repeated_request.reused is True
+    assert repeated_request.patient_message.id == first_request.patient_message.id
+    assert first_request.patient_message.kind == MessageKind.INTERVIEW_END_CONFIRMATION
+    assert session.interview_status == InterviewStatus.AWAITING_END_CONFIRMATION
+
+    continued_question = ask_patient(
+        session=session,
+        student=student,
+        content="您的牙龈疼了多久？",
+        client_message_id="end_continue_question_01",
+    )
+    session.refresh_from_db()
+    assert continued_question.interaction_type == "patient_answer"
+    assert continued_question.patient_message.content == "差不多有三年了。"
+    assert session.interview_status == InterviewStatus.INTERVIEWING
+
+    request_interview_end(session=session, student=student)
+    explicit_continue = ask_patient(
+        session=session,
+        student=student,
+        content="还没有",
+        client_message_id="end_continue_answer_01",
+    )
+    session.refresh_from_db()
+    assert explicit_continue.interaction_type == "interview_end_continued"
+    assert explicit_continue.patient_message.kind == MessageKind.INTERVIEW_END_CONTINUE
+    assert session.interview_status == InterviewStatus.INTERVIEWING
+
+    request_interview_end(session=session, student=student)
+    ambiguous = ask_patient(
+        session=session,
+        student=student,
+        content="我再想想",
+        client_message_id="end_ambiguous_answer_01",
+    )
+    session.refresh_from_db()
+    assert ambiguous.interaction_type == "interview_end_clarification"
+    assert ambiguous.patient_message.content == "您的意思是今天的诊疗已经结束了吗？"
+    assert session.interview_status == InterviewStatus.AWAITING_END_CONFIRMATION
+
+    confirmed = ask_patient(
+        session=session,
+        student=student,
+        content="是的",
+        client_message_id="end_confirmed_answer_01",
+    )
+    session.refresh_from_db()
+    assert confirmed.interaction_type == "interview_end_confirmed"
+    assert confirmed.patient_message.kind == MessageKind.INTERVIEW_END_CLOSING
+    assert confirmed.patient_message.content == "好的，谢谢医生。"
+    assert session.interview_status == InterviewStatus.ENDED
+    assert session.interview_ended_at is not None
+    event = InterviewEndEvent.objects.get(session=session)
+    assert event.confirmation_question_id == ambiguous.patient_message.id
+    assert event.confirmation_response_id == confirmed.student_message.id
+    assert session.model_calls.filter(prompt_version=INTERVIEW_END_PROMPT_VERSION).count() == 3
+
+    repeated_confirmation = ask_patient(
+        session=session,
+        student=student,
+        content="是的",
+        client_message_id="end_confirmed_answer_01",
+    )
+    assert repeated_confirmation.reused is True
+    assert repeated_confirmation.patient_message.id == confirmed.patient_message.id
+
+    with pytest.raises(SessionLockedError, match="问诊对话已经结束"):
+        ask_patient(
+            session=session,
+            student=student,
+            content="还能继续问吗？",
+            client_message_id="question_after_interview_end_01",
+        )
+
+
+class UnavailableInterviewEndGateway(PatientGateway):
+    def classify_interview_end(self, *, response, history):
+        del response, history
+        raise GatewayError("结束判断模型不可用。", code="end_model_unavailable")
+
+
+@pytest.mark.django_db
+def test_interview_end_confirmation_uses_conservative_fallback_when_model_fails():
+    _, student, assignment = make_exam_data(suffix="4")
+    session = start_session(assignment=assignment, student=student).session
+    request_interview_end(session=session, student=student)
+
+    confirmed = ask_patient(
+        session=session,
+        student=student,
+        content="好的，今天就到这里。",
+        client_message_id="fallback_end_confirmation_01",
+        gateway=UnavailableInterviewEndGateway(),
+    )
+
+    session.refresh_from_db()
+    assert confirmed.interaction_type == "interview_end_confirmed"
+    assert session.interview_status == InterviewStatus.ENDED
+    call = session.model_calls.get(prompt_version=INTERVIEW_END_PROMPT_VERSION)
+    assert call.status == ModelCallStatus.FAILED
+    assert call.error_code == "end_model_unavailable"
 
 
 @pytest.mark.django_db
@@ -1066,6 +1206,7 @@ def test_case_draft_is_versioned_and_final_record_locks_further_patient_question
             expected_revision=0,
         )
 
+    confirm_interview_end(session=session, student=student)
     result = complete_session(
         session=session,
         student=student,
@@ -1216,6 +1357,18 @@ def test_student_draft_and_completion_api_are_versioned_and_idempotent():
         content="请允许我检查一下您的口腔。",
         client_message_id="complete_exam_request_01",
     )
+    end_request = client.post(
+        reverse("student-session-interview-end", kwargs={"session_id": session.id})
+    )
+    assert end_request.status_code == 201
+    assert end_request.json()["patient_message"]["content"] == "医生，我今天的诊疗结束了吗？"
+    end_confirmation = client.post(
+        reverse("student-session-message", kwargs={"session_id": session.id}),
+        {"content": "是的", "client_message_id": "api_end_confirmation_01"},
+        format="json",
+    )
+    assert end_confirmation.status_code == 200
+    assert end_confirmation.json()["interaction_type"] == "interview_end_confirmed"
     submitted_payload = {**payload, "specialty_exam": "客户端伪造的检查结果"}
     completed = client.post(
         complete_url,
@@ -1303,6 +1456,13 @@ def test_completion_api_waits_for_patient_answer():
     session.messages.filter(role=MessageRole.STUDENT).update(
         response_status=ResponseStatus.COMPLETED
     )
+    session.last_message_sequence = 1
+    session.save(update_fields=["last_message_sequence", "updated_at"])
+    confirm_interview_end(
+        session=session,
+        student=student,
+        client_message_id="processing_end_confirmation_01",
+    )
     blank_record = {field: "" for field in case_record_payload(correct=True)}
     allowed = client.post(
         reverse("student-session-complete", kwargs={"session_id": session.id}),
@@ -1382,6 +1542,7 @@ def complete_scored_session(*, session, student, correct: bool):
             content="牙龈疼痛有多久了？",
             client_message_id="scoring_question_01",
         )
+    confirm_interview_end(session=session, student=student)
     complete_session(
         session=session,
         student=student,
@@ -1439,7 +1600,11 @@ def test_missing_answers_generate_omissions_errors_and_teacher_record():
     record = client.get(reverse("teacher-session-record", kwargs={"session_id": session.id}))
     assert record.status_code == 200
     assert record.json()["student_email"] == student.email
-    assert len(record.json()["messages"]) == 0
+    assert [message["kind"] for message in record.json()["messages"]] == [
+        MessageKind.INTERVIEW_END_CONFIRMATION,
+        MessageKind.CHAT,
+        MessageKind.INTERVIEW_END_CLOSING,
+    ]
     assert record.json()["case_record"]["chief_complaint"] == "未明确判断"
     assert len(record.json()["assessment"]["scoring_items"]) == 5
     assert record.json()["standard_diagnoses"][0]["name"] == "慢性牙周炎"

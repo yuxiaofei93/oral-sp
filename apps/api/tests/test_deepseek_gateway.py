@@ -2,6 +2,7 @@ import json
 
 from modules.simulation.gateways import (
     FOLLOW_UP_CLOSE_ACTION,
+    INTERVIEW_END_CONFIRM_ACTION,
     OpenAICompatiblePatientGateway,
     PatientFact,
     spoken_patient_fallback,
@@ -172,6 +173,43 @@ def test_deepseek_patient_gateway_routes_semantic_question_to_fact_code(monkeypa
     assert result.confidence == 0.96
     assert result.student_turn == "ask_patient"
     assert result.input_tokens == 80
+
+
+def test_deepseek_gateway_classifies_natural_interview_end_confirmation(monkeypatch):
+    configure_deepseek(monkeypatch)
+    captured = {}
+
+    def fake_urlopen(request, timeout):
+        del timeout
+        captured["body"] = json.loads(request.data.decode("utf-8"))
+        return JsonResponse(
+            {
+                "model": "deepseek-v4-flash",
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {
+                            "content": '{"action":"confirm_end","confidence":0.98}'
+                        },
+                    }
+                ],
+                "usage": {"prompt_tokens": 60, "completion_tokens": 8},
+            }
+        )
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    result = OpenAICompatiblePatientGateway(provider="deepseek").classify_interview_end(
+        response="好的，今天就先到这里。",
+        history=[
+            {"role": "patient", "content": "医生，我今天的诊疗结束了吗？"},
+        ],
+    )
+
+    assert captured["body"]["thinking"] == {"type": "disabled"}
+    payload = json.loads(captured["body"]["messages"][1]["content"])
+    assert payload["current_student_response"] == "好的，今天就先到这里。"
+    assert result.action == INTERVIEW_END_CONFIRM_ACTION
+    assert result.confidence == 0.98
 
 
 def test_deepseek_router_recognizes_only_confident_physical_exam_requests(monkeypatch):

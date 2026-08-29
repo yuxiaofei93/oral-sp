@@ -196,6 +196,11 @@ export type SessionStage =
   | 'interview'
   | 'completed'
 
+export type InterviewStatus =
+  | 'interviewing'
+  | 'awaiting_end_confirmation'
+  | 'ended'
+
 export type SessionMessage = {
   id: string
   sequence: number
@@ -206,6 +211,9 @@ export type SessionMessage = {
     | 'physical_exam_result'
     | 'patient_follow_up_question'
     | 'patient_follow_up_closing'
+    | 'interview_end_confirmation'
+    | 'interview_end_continue'
+    | 'interview_end_closing'
   content: string
   client_message_id: string
   reply_to_id: string | null
@@ -246,8 +254,10 @@ export type SimulationSession = {
   opening_statement: string
   status: 'active' | 'completed' | 'expired'
   stage: SessionStage
+  interview_status: InterviewStatus
   started_at: string
   deadline_at: string
+  interview_ended_at: string | null
   completed_at: string | null
   remaining_seconds: number
   messages: SessionMessage[]
@@ -794,8 +804,18 @@ export function askPatient(
     | 'physical_exam_released'
     | 'physical_exam_reopened'
     | 'patient_follow_up'
+    | 'interview_end_confirmed'
+    | 'interview_end_continued'
+    | 'interview_end_clarification'
 }> {
   return mutate('POST', `/api/student/sessions/${sessionId}/messages/`, payload)
+}
+
+export function requestInterviewEnd(sessionId: string): Promise<{
+  patient_message: SessionMessage
+  reused: boolean
+}> {
+  return mutate('POST', `/api/student/sessions/${sessionId}/interview-end/`)
 }
 
 export function saveStudentCaseDraft(

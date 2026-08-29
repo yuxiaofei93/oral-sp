@@ -29,6 +29,7 @@ from .serializers import (
     CaseDraftUpdateSerializer,
     ExchangeSerializer,
     FeedbackSerializer,
+    InterviewEndRequestResultSerializer,
     SessionCompleteSerializer,
     SessionSerializer,
     StudentAssignmentSerializer,
@@ -54,6 +55,7 @@ from .services import (
     feedback_for_session,
     refresh_session_status,
     release_feedback,
+    request_interview_end,
     save_case_draft,
     start_session,
 )
@@ -459,6 +461,24 @@ class StudentSessionMessageView(APIView):
         return Response(
             ExchangeSerializer(exchange).data,
             status=status.HTTP_200_OK if exchange.patient_message else status.HTTP_202_ACCEPTED,
+        )
+
+
+class StudentSessionInterviewEndView(APIView):
+    permission_classes = [IsStudent]
+
+    def post(self, request, session_id):
+        session = get_object_or_404(student_session_queryset(request.user), pk=session_id)
+        try:
+            result = request_interview_end(
+                session=session,
+                student=request.user,
+            )
+        except SimulationError as error:
+            return simulation_error_response(error)
+        return Response(
+            InterviewEndRequestResultSerializer(result).data,
+            status=status.HTTP_200_OK if result.reused else status.HTTP_201_CREATED,
         )
 
 

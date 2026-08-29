@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from .models import (
     AssignmentStatus,
+    InterviewEndEvent,
     Message,
     ModelCall,
     ScoreResult,
@@ -83,6 +84,7 @@ def purge_expired_sessions(*, now=None) -> RetentionResult:
             ModelCall,
             StageSubmission,
             SessionStageEvent,
+            InterviewEndEvent,
         ):
             deleted, _ = model.objects.filter(session_id__in=session_ids).delete()
             deleted_related += deleted

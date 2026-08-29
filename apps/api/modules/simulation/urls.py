@@ -7,6 +7,7 @@ from .views import (
     StudentSessionDetailView,
     StudentSessionDraftView,
     StudentSessionFeedbackView,
+    StudentSessionInterviewEndView,
     StudentSessionMessageView,
     StudentSessionStartView,
     TeacherAssignmentCloseView,
@@ -91,6 +92,11 @@ urlpatterns = [
         "student/sessions/<uuid:session_id>/messages/",
         StudentSessionMessageView.as_view(),
         name="student-session-message",
+    ),
+    path(
+        "student/sessions/<uuid:session_id>/interview-end/",
+        StudentSessionInterviewEndView.as_view(),
+        name="student-session-interview-end",
     ),
     path(
         "student/sessions/<uuid:session_id>/physical-exam/assets/<int:asset_id>/content/",

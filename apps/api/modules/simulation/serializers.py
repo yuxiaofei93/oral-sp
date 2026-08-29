@@ -200,8 +200,10 @@ class SessionSerializer(serializers.ModelSerializer):
             "opening_statement",
             "status",
             "stage",
+            "interview_status",
             "started_at",
             "deadline_at",
+            "interview_ended_at",
             "completed_at",
             "remaining_seconds",
             "messages",
@@ -296,8 +298,16 @@ class ExchangeSerializer(serializers.Serializer):
             "physical_exam_released",
             "physical_exam_reopened",
             "patient_follow_up",
+            "interview_end_confirmed",
+            "interview_end_continued",
+            "interview_end_clarification",
         ]
     )
+
+
+class InterviewEndRequestResultSerializer(serializers.Serializer):
+    patient_message = MessageSerializer()
+    reused = serializers.BooleanField()
 
 
 class FeedbackSerializer(serializers.Serializer):

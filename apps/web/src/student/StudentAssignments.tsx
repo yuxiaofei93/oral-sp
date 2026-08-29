@@ -11,6 +11,7 @@ import {
   getSessionFeedback,
   getStudentSession,
   listStudentAssignments,
+  requestInterviewEnd,
   saveStudentCaseDraft,
   startStudentSession,
 } from '../api/client'
@@ -112,6 +113,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
   const [physicalExamOpen, setPhysicalExamOpen] = useState(false)
   const [questionBusy, setQuestionBusy] = useState(false)
   const [completionBusy, setCompletionBusy] = useState(false)
+  const [endRequestBusy, setEndRequestBusy] = useState(false)
   const [feedbackBusy, setFeedbackBusy] = useState(false)
   const [error, setError] = useState('')
   const conversationRef = useRef<HTMLDivElement>(null)
@@ -298,7 +300,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
 
   function handleCaseSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (session.status !== 'active') return
+    if (session.status !== 'active' || session.interview_status !== 'ended') return
     const missing = editableFieldNames
       .filter(([field]) => !draftRef.current[field].trim())
       .map(([, label]) => label)
@@ -307,6 +309,23 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
       return
     }
     void finalizeSession()
+  }
+
+  async function handleRequestInterviewEnd() {
+    setEndRequestBusy(true)
+    setError('')
+    try {
+      await requestInterviewEnd(session.id)
+      await refreshSession()
+    } catch (requestError: unknown) {
+      setError(
+        requestError instanceof ApiError
+          ? requestError.message
+          : '暂时无法发起问诊结束确认，请稍后重试。',
+      )
+    } finally {
+      setEndRequestBusy(false)
+    }
   }
 
   async function loadFeedback() {
@@ -327,6 +346,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
   const specialtyExamText = session.case_record?.specialty_exam || availablePhysicalExam?.findings_text || ''
   const awaitingPatientFollowUp = session.messages[session.messages.length - 1]?.kind
     === 'patient_follow_up_question'
+  const awaitingEndConfirmation = session.interview_status === 'awaiting_end_confirmation'
   const saveStatusText = session.status === 'completed'
     ? '已交卷'
     : session.status === 'expired'
@@ -350,7 +370,13 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
           </button>
           <div>
             <div className="workbench-kicker">
-              <span>{session.status === 'active' ? '进行中的问诊' : '问诊记录'}</span>
+              <span>{session.status !== 'active'
+                ? '问诊记录'
+                : session.interview_status === 'ended'
+                  ? '问诊对话已结束'
+                  : awaitingEndConfirmation
+                    ? '等待结束确认'
+                    : '进行中的问诊'}</span>
               <i aria-hidden="true" />
               <span>患者 {patientName}</span>
             </div>
@@ -420,10 +446,14 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
             )}
           </div>
 
-          {session.status === 'active' ? (
+          {session.status === 'active' && session.interview_status !== 'ended' ? (
             <form className="question-form" onSubmit={handleQuestion}>
               <label className="visually-hidden" htmlFor="patient-question">
-                {awaitingPatientFollowUp ? '回复患者或继续问诊' : '向患者提问'}
+                {awaitingEndConfirmation
+                  ? '回答是否结束问诊或继续问诊'
+                  : awaitingPatientFollowUp
+                    ? '回复患者或继续问诊'
+                    : '向患者提问'}
               </label>
               <div>
                 <input
@@ -435,7 +465,11 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
                     setQuestion(event.target.value)
                     if (pendingQuestion?.content !== event.target.value.trim()) setPendingQuestion(null)
                   }}
-                  placeholder={awaitingPatientFollowUp ? '回复患者，或继续向患者提问…' : '输入你想向患者了解的问题…'}
+                  placeholder={awaitingEndConfirmation
+                    ? '回复患者是否结束，或继续向患者提问…'
+                    : awaitingPatientFollowUp
+                      ? '回复患者，或继续向患者提问…'
+                      : '输入你想向患者了解的问题…'}
                   maxLength={2000}
                   autoComplete="off"
                   required
@@ -444,7 +478,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
                   className="button question-form__submit"
                   type="submit"
                   disabled={questionBusy}
-                  aria-label={awaitingPatientFollowUp ? '发送回复' : '发送问题'}
+                  aria-label={awaitingEndConfirmation || awaitingPatientFollowUp ? '发送回复' : '发送问题'}
                 >
                   <span>{questionBusy ? '发送中' : '发送'}</span>
                   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 14-7-4.5 14-3-5.5L5 12Z" /><path d="m11.5 13.5 3-3" /></svg>
@@ -587,12 +621,32 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
                 <>
                   <div className="case-record-form__tip">
                     <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
-                    <span>病例会自动保存。最终交卷后，病例内容和问诊记录均不可修改。</span>
+                    <span>{session.interview_status === 'ended'
+                      ? '问诊对话已经结束。请检查病例内容，最终提交后将不能修改。'
+                      : '病例会自动保存。准备结束时，患者会询问本次诊疗是否结束。'}</span>
                   </div>
-                  <button className="button" type="submit" disabled={completionBusy}>
-                    {completionBusy ? '正在交卷…' : '提交并完成问诊'}
-                    {!completionBusy && <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></svg>}
-                  </button>
+                  {session.interview_status === 'ended' ? (
+                    <button className="button" type="submit" disabled={completionBusy}>
+                      {completionBusy ? '正在交卷…' : '提交病例并完成作答'}
+                      {!completionBusy && <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></svg>}
+                    </button>
+                  ) : (
+                    <button
+                      className="button"
+                      type="button"
+                      disabled={endRequestBusy || awaitingEndConfirmation || questionBusy}
+                      onClick={() => void handleRequestInterviewEnd()}
+                    >
+                      {endRequestBusy
+                        ? '正在询问患者…'
+                        : awaitingEndConfirmation
+                          ? '请先回答患者的结束确认'
+                          : '准备结束问诊'}
+                      {!endRequestBusy && !awaitingEndConfirmation && (
+                        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></svg>
+                      )}
+                    </button>
+                  )}
                 </>
               )}
             </form>
