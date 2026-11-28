@@ -6,6 +6,7 @@ import {
   CaseDraft,
   CaseFact,
   deletePhysicalExamAsset,
+  publishCase,
   saveCaseDraft,
   uploadPhysicalExamAsset,
 } from '../api/client'
@@ -71,8 +72,8 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
   const [draft, setDraft] = useState(initialDraft)
   const [revision, setRevision] = useState(0)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved')
-  const [manualSaving, setManualSaving] = useState(false)
-  const [manualSaveConfirmed, setManualSaveConfirmed] = useState(false)
+  const [publishing, setPublishing] = useState(false)
+  const [publishedVersion, setPublishedVersion] = useState<number | null>(null)
   const [mediaBusy, setMediaBusy] = useState(false)
   const [mediaConfirmed, setMediaConfirmed] = useState(false)
   const [error, setError] = useState('')
@@ -93,7 +94,7 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
     setDraft(updated)
     setRevision(nextRevision)
     setSaveStatus('dirty')
-    setManualSaveConfirmed(false)
+    setPublishedVersion(null)
     setError('')
   }
 
@@ -197,7 +198,7 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
     if (saveInFlightRef.current) {
       const inFlight = saveInFlightRef.current
       const result = await inFlight
-      if (savedRevisionRef.current < revisionRef.current) return persistLatestDraft()
+      if (result && savedRevisionRef.current < revisionRef.current) return persistLatestDraft()
       return result
     }
     if (savedRevisionRef.current >= revisionRef.current) return true
@@ -260,15 +261,19 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
     if (await persistLatestDraft()) onClose()
   }
 
-  async function handleSave() {
+  async function handlePublish() {
     clearAutoSaveTimer()
-    setManualSaving(true)
-    setManualSaveConfirmed(false)
+    setPublishing(true)
+    setPublishedVersion(null)
     setError('')
     try {
-      if (await persistLatestDraft()) setManualSaveConfirmed(true)
+      if (!await persistLatestDraft()) return
+      const { version } = await publishCase(draftRef.current.case_id)
+      setPublishedVersion(version.version_number)
+    } catch (requestError: unknown) {
+      setError(requestError instanceof ApiError ? requestError.message : '病例发布失败，请稍后重试。')
     } finally {
-      setManualSaving(false)
+      setPublishing(false)
     }
   }
 
@@ -285,6 +290,7 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
     }
     draftRef.current = current
     setDraft(current)
+    setPublishedVersion(null)
     if (savedRevisionRef.current >= revisionRef.current) setSaveStatus('saved')
   }
 
@@ -340,23 +346,23 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
     }
   }
 
-  const saveStateText = manualSaving
-    ? '正在保存…'
+  const saveStateText = publishing
+    ? '正在发布…'
     : saveStatus === 'saving'
       ? '正在自动保存…'
       : saveStatus === 'dirty'
         ? '修改将在片刻后自动保存'
         : saveStatus === 'error'
           ? '自动保存失败'
-          : manualSaveConfirmed
-            ? '病例已保存'
+          : publishedVersion !== null
+            ? `病例已发布 v${publishedVersion}`
             : '已自动保存'
 
   return (
     <section className="case-editor" aria-labelledby="case-editor-title">
       <header className="case-editor__header">
         <div>
-          <button className="text-button" type="button" onClick={() => void handleClose()}>
+          <button className="text-button" type="button" onClick={() => void handleClose()} disabled={publishing || mediaBusy}>
             ← 返回病例列表
           </button>
           <p className="eyebrow">{draft.case_code} · 草稿</p>
@@ -364,16 +370,17 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
         </div>
       </header>
 
-      {error && <p className="form-error editor-error">{error}</p>}
-
       <div className="case-editor__floating-save">
-        <span className="save-state" aria-live="polite">{saveStateText}</span>
-        <button className="button" type="button" onClick={() => void handleSave()} disabled={manualSaving}>
-          {manualSaving ? '正在保存…' : '保存病例'}
+        <div>
+          <span className="save-state" aria-live="polite">{saveStateText}</span>
+          {error && <p className="form-error" role="alert">{error}</p>}
+        </div>
+        <button className="button" type="button" onClick={() => void handlePublish()} disabled={publishing || mediaBusy}>
+          发布病例
         </button>
       </div>
 
-      <div className="case-editor__layout">
+      <div className="case-editor__layout" inert={publishing}>
         <nav className="editor-steps" aria-label="病例编辑导航">
           <p>病例结构</p>
           {editorSections.map((section, index) => (

@@ -130,10 +130,9 @@ describe('CaseEditor', () => {
     expect(screen.queryByRole('link', { name: /评分规则/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '保存并继续' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '保存全部修改' })).not.toBeInTheDocument()
-    const saveButton = screen.getByRole('button', { name: '保存病例' })
-    expect(saveButton.closest('.case-editor__floating-save')).not.toBeNull()
-    expect(saveButton.closest('.case-editor__header')).toBeNull()
-    expect(screen.queryByRole('button', { name: '发布病例' })).not.toBeInTheDocument()
+    const publishButton = screen.getByRole('button', { name: '发布病例' })
+    expect(publishButton.closest('.case-editor__floating-save')).not.toBeNull()
+    expect(publishButton.closest('.case-editor__header')).toBeNull()
     expect(screen.queryByLabelText('难度')).not.toBeInTheDocument()
     expect(screen.getByLabelText('化名')).toBeInTheDocument()
     expect(screen.queryByLabelText('性格与配合程度')).not.toBeInTheDocument()
@@ -318,7 +317,7 @@ describe('CaseEditor', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 
-  it('manually saves pending changes without publishing or leaving the editor', async () => {
+  it('saves pending changes before publishing and shows the published version', async () => {
     const requestOrder: string[] = []
     const onClose = vi.fn()
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
@@ -337,6 +336,11 @@ describe('CaseEditor', () => {
           ),
         )
       }
+      if (url.endsWith('/publish/')) {
+        requestOrder.push('publish')
+        expect(init?.method).toBe('POST')
+        return Promise.resolve(new Response('{"created":true,"version":{"version_number":1}}', { status: 201 }))
+      }
       return Promise.reject(new Error(`unexpected request: ${url}`))
     })
 
@@ -344,21 +348,30 @@ describe('CaseEditor', () => {
     fireEvent.change(screen.getByLabelText('病例名称（仅教师可见）'), {
       target: { value: '更新后的病例名称' },
     })
-    fireEvent.click(screen.getByRole('button', { name: '保存病例' }))
+    fireEvent.click(screen.getByRole('button', { name: '发布病例' }))
 
-    await waitFor(() => expect(requestOrder).toEqual(['save']))
+    expect(await screen.findByText('病例已发布 v1')).toBeInTheDocument()
+    expect(requestOrder).toEqual(['save', 'publish'])
     expect(onClose).not.toHaveBeenCalled()
-    expect(screen.queryByText('正在保存…')).not.toBeInTheDocument()
-    expect(screen.getByText('病例已保存')).toBeInTheDocument()
   })
 
-  it('confirms a manual save when the draft was already automatically saved', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+  it('shows the publish validation error for an already saved draft', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input)
+      if (url.endsWith('/csrf/')) {
+        return Promise.resolve(new Response('{"csrf_token":"case-csrf"}', { status: 200 }))
+      }
+      if (url.endsWith('/publish/')) {
+        return Promise.resolve(new Response('{"detail":"发布前必须填写患者开场白。"}', { status: 400 }))
+      }
+      return Promise.reject(new Error(`unexpected request: ${url}`))
+    })
 
     render(<CaseEditor initialDraft={draft} onClose={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: '保存病例' }))
+    fireEvent.click(screen.getByRole('button', { name: '发布病例' }))
 
-    expect(await screen.findByText('病例已保存')).toBeInTheDocument()
-    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(await screen.findByRole('alert')).toHaveTextContent('发布前必须填写患者开场白。')
+    expect(fetchSpy.mock.calls.some(([input]) => String(input).endsWith('/draft/'))).toBe(false)
+    expect(screen.getByRole('button', { name: '发布病例' })).toBeEnabled()
   })
 })

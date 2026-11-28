@@ -2401,6 +2401,7 @@ h1 {
   right: clamp(16px, 4vw, 48px);
   bottom: 24px;
   z-index: 40;
+  max-width: min(560px, calc(100% - 32px));
   display: flex;
   align-items: center;
   gap: 16px;
@@ -2412,8 +2413,12 @@ h1 {
   backdrop-filter: blur(12px);
 }
 
-.case-editor__floating-save .save-state {
-  text-align: right;
+.case-editor__floating-save .button {
+  flex-shrink: 0;
+}
+
+.case-editor__floating-save .form-error {
+  margin: 4px 0 0;
 }
 
 .case-editor__layout {
@@ -2516,10 +2521,6 @@ h1 {
 
 .repeat-item__header button {
   color: #a64034;
-}
-
-.editor-error {
-  text-align: right;
 }
 
 

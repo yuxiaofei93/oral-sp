@@ -108,7 +108,7 @@ describe('TeacherCases', () => {
     expect(screen.getByRole('heading', { name: '未命名病例' })).toBeInTheDocument()
   })
 
-  it('stays in the editor after manually saving a case', async () => {
+  it('stays in the editor after publishing a case', async () => {
     let listRequests = 0
     let saveRequests = 0
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
@@ -143,6 +143,9 @@ describe('TeacherCases', () => {
           updated_at: '2026-08-08T00:01:00Z',
         }), { status: 200 }))
       }
+      if (url.endsWith('/teacher/cases/case-1/publish/') && init?.method === 'POST') {
+        return Promise.resolve(new Response('{"created":true,"version":{"version_number":1}}', { status: 201 }))
+      }
       return Promise.reject(new Error(`unexpected request: ${url}`))
     })
 
@@ -151,9 +154,10 @@ describe('TeacherCases', () => {
     fireEvent.change(await screen.findByLabelText('病例名称（仅教师可见）'), {
       target: { value: '保存后的病例' },
     })
-    fireEvent.click(screen.getByRole('button', { name: '保存病例' }))
+    fireEvent.click(screen.getByRole('button', { name: '发布病例' }))
 
-    await waitFor(() => expect(saveRequests).toBe(1))
+    expect(await screen.findByText('病例已发布 v1')).toBeInTheDocument()
+    expect(saveRequests).toBe(1)
     expect(screen.getByRole('heading', { name: '保存后的病例' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: '病例库' })).not.toBeInTheDocument()
     expect(listRequests).toBe(1)
