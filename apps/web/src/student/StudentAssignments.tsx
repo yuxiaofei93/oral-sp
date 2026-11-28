@@ -823,48 +823,53 @@ export function StudentAssignments() {
       {error && <p className="form-error">{error}</p>}
       {loading && <p className="empty-state">正在加载任务…</p>}
       {!loading && assignments.length === 0 && <p className="empty-state">目前没有分配给你的任务。</p>}
-      <div className="assignment-list">
-        {assignments.map((assignment) => {
-          const notOpen = Date.parse(assignment.opens_at) > now
-          const unavailable = assignment.status === 'closed' || Date.parse(assignment.deadline_at) <= now
-          const notStartedUnavailable = assignment.attempt_status === 'not_started' && (notOpen || unavailable)
-          const statusText = assignment.attempt_status === 'not_started'
-            ? unavailable
-              ? '已截止'
-              : notOpen
-                ? '未开放'
-                : attemptNames.not_started
-            : attemptNames[assignment.attempt_status]
-          const actionText = assignment.attempt_status === 'not_started'
-            ? unavailable
-              ? '已截止'
-              : notOpen
-                ? '尚未开放'
-                : '开始作答'
-            : assignment.attempt_status === 'active'
-              ? '继续作答'
-              : '查看记录'
-          return (
-            <article key={assignment.id}>
-              <div>
-                <span>{assignment.duration_minutes} 分钟</span>
-                <h3>{assignment.title}</h3>
-              </div>
-              <div className="assignment-list__action">
-                <span>{statusText}</span>
-                <button
-                  className="button button--secondary"
-                  type="button"
-                  disabled={loading || notStartedUnavailable}
-                  onClick={() => openAssignment(assignment)}
-                >
-                  {actionText}
-                </button>
-              </div>
-            </article>
-          )
-        })}
-      </div>
+      {assignments.length > 0 && <div className="workspace-table-wrap">
+        <table className="workspace-table" aria-labelledby="student-tasks-title">
+          <thead><tr><th scope="col">任务名称</th><th scope="col">限时</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
+          <tbody>
+            {assignments.map((assignment) => {
+              const notOpen = Date.parse(assignment.opens_at) > now
+              const unavailable = assignment.status === 'closed' || Date.parse(assignment.deadline_at) <= now
+              const notStartedUnavailable = assignment.attempt_status === 'not_started' && (notOpen || unavailable)
+              const statusText = assignment.attempt_status === 'not_started'
+                ? unavailable
+                  ? '已截止'
+                  : notOpen
+                    ? '未开放'
+                    : attemptNames.not_started
+                : attemptNames[assignment.attempt_status]
+              const actionText = assignment.attempt_status === 'not_started'
+                ? unavailable
+                  ? '已截止'
+                  : notOpen
+                    ? '尚未开放'
+                    : '开始作答'
+                : assignment.attempt_status === 'active'
+                  ? '继续作答'
+                  : '查看记录'
+              const canStartOrResume = assignment.attempt_status === 'active'
+                || (assignment.attempt_status === 'not_started' && !notStartedUnavailable)
+              return (
+                <tr key={assignment.id}>
+                  <th scope="row">{assignment.title}</th>
+                  <td>{assignment.duration_minutes} 分钟</td>
+                  <td><span className={`workspace-status workspace-status--${assignment.attempt_status}`}>{statusText}</span></td>
+                  <td>
+                    <button
+                      className={`button ${canStartOrResume ? '' : 'button--secondary'}`}
+                      type="button"
+                      disabled={loading || notStartedUnavailable}
+                      onClick={() => openAssignment(assignment)}
+                    >
+                      {actionText}
+                    </button>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>}
     </section>
   )
 }

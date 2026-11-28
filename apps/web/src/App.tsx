@@ -17,6 +17,10 @@ export function PortalApp({ portal }: { portal: Portal }) {
   return (
     <main className={`shell shell--portal shell--${portal}`}>
       <header className="portal-header" aria-labelledby="portal-title">
+        <svg className="portal-mark" aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M5 3H4a1 1 0 0 0-1 1v4a5 5 0 0 0 10 0V4a1 1 0 0 0-1-1h-1M8 13v3a4 4 0 0 0 8 0v-2" />
+          <circle cx="18" cy="12" r="2" />
+        </svg>
         <h1 id="portal-title">{portalCopy.title}</h1>
       </header>
 
