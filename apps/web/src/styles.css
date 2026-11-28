@@ -2662,6 +2662,12 @@ h1 {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
+@media (min-width: 801px) {
+  .shell:has(.authenticated-area) {
+    width: calc(100% - 2 * clamp(20px, 2vw, 40px));
+  }
+}
+
 .shell:has(.authenticated-area) .portal-header {
   border-radius: var(--clinical-radius) 0 0 0;
 }
