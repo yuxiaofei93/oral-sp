@@ -73,7 +73,6 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
   const [revision, setRevision] = useState(0)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved')
   const [publishing, setPublishing] = useState(false)
-  const [publishedVersion, setPublishedVersion] = useState<number | null>(null)
   const [mediaBusy, setMediaBusy] = useState(false)
   const [mediaConfirmed, setMediaConfirmed] = useState(false)
   const [error, setError] = useState('')
@@ -94,7 +93,6 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
     setDraft(updated)
     setRevision(nextRevision)
     setSaveStatus('dirty')
-    setPublishedVersion(null)
     setError('')
   }
 
@@ -264,12 +262,11 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
   async function handlePublish() {
     clearAutoSaveTimer()
     setPublishing(true)
-    setPublishedVersion(null)
     setError('')
     try {
       if (!await persistLatestDraft()) return
-      const { version } = await publishCase(draftRef.current.case_id)
-      setPublishedVersion(version.version_number)
+      await publishCase(draftRef.current.case_id)
+      onClose()
     } catch (requestError: unknown) {
       setError(requestError instanceof ApiError ? requestError.message : '病例发布失败，请稍后重试。')
     } finally {
@@ -290,7 +287,6 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
     }
     draftRef.current = current
     setDraft(current)
-    setPublishedVersion(null)
     if (savedRevisionRef.current >= revisionRef.current) setSaveStatus('saved')
   }
 
@@ -354,9 +350,7 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
         ? '修改将在片刻后自动保存'
         : saveStatus === 'error'
           ? '自动保存失败'
-          : publishedVersion !== null
-            ? `病例已发布 v${publishedVersion}`
-            : '已自动保存'
+          : '已自动保存'
 
   return (
     <section className="case-editor" aria-labelledby="case-editor-title">

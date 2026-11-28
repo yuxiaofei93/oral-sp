@@ -317,7 +317,7 @@ describe('CaseEditor', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 
-  it('saves pending changes before publishing and shows the published version', async () => {
+  it('saves pending changes before publishing and closes on success', async () => {
     const requestOrder: string[] = []
     const onClose = vi.fn()
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
@@ -350,12 +350,12 @@ describe('CaseEditor', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: '发布病例' }))
 
-    expect(await screen.findByText('病例已发布 v1')).toBeInTheDocument()
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
     expect(requestOrder).toEqual(['save', 'publish'])
-    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('shows the publish validation error for an already saved draft', async () => {
+    const onClose = vi.fn()
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       const url = String(input)
       if (url.endsWith('/csrf/')) {
@@ -367,10 +367,11 @@ describe('CaseEditor', () => {
       return Promise.reject(new Error(`unexpected request: ${url}`))
     })
 
-    render(<CaseEditor initialDraft={draft} onClose={vi.fn()} />)
+    render(<CaseEditor initialDraft={draft} onClose={onClose} />)
     fireEvent.click(screen.getByRole('button', { name: '发布病例' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('发布前必须填写患者开场白。')
+    expect(onClose).not.toHaveBeenCalled()
     expect(fetchSpy.mock.calls.some(([input]) => String(input).endsWith('/draft/'))).toBe(false)
     expect(screen.getByRole('button', { name: '发布病例' })).toBeEnabled()
   })
