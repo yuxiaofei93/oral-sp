@@ -6,7 +6,7 @@
 
 ```dotenv
 EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
-DEFAULT_FROM_EMAIL=口腔模拟问诊系统 <no-reply@example.com>
+DEFAULT_FROM_EMAIL=口腔问诊训练系统 <no-reply@example.com>
 ```
 
 启动后端后，在学生注册页或找回密码页点击“获取验证码”。API 终端会打印邮件主题、收件人和正文，正文中的六位数字就是验证码；本地模式不会真的连接收件邮箱。
@@ -24,10 +24,10 @@ EMAIL_HOST_PASSWORD=你的SMTP密码或授权码
 EMAIL_USE_TLS=true
 EMAIL_USE_SSL=false
 EMAIL_TIMEOUT_SECONDS=10
-DEFAULT_FROM_EMAIL=口腔模拟问诊系统 <no-reply@你的域名>
+DEFAULT_FROM_EMAIL=口腔问诊训练系统 <no-reply@你的域名>
 ```
 
-端口 587 通常使用 TLS，端口 465 通常使用 SSL；`EMAIL_USE_TLS` 和 `EMAIL_USE_SSL` 不能同时设为 `true`。配置后重启 API 服务。
+端口 587 通常使用 TLS，端口 465 通常使用 SSL；`EMAIL_USE_TLS` 和 `EMAIL_USE_SSL` 不能同时设为 `true`。配置后重启 API 服务。已部署的环境若仍使用旧系统名称，请同步把 `.env.production` 中 `DEFAULT_FROM_EMAIL` 的显示名改为“口腔问诊训练系统”，保留原发件邮箱地址。
 
 ## 接口与安全边界
 

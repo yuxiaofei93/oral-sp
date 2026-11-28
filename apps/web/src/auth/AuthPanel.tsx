@@ -101,7 +101,7 @@ export function AuthPanel({ portal }: AuthPanelProps) {
   useEffect(() => {
     const page = path.split('/')[0]
     const names: Record<string, string> = { login: '登录', register: '注册', 'forgot-password': '找回密码', cases: '病例库', assignments: '问诊任务', sessions: '问诊记录', students: '学员管理', classes: '班级管理', settings: '系统设置' }
-    document.title = `${names[page] || '工作区'} · ${portal === 'teacher' ? '口腔教学管理' : '口腔模拟问诊'}`
+    document.title = `${names[page] || '工作区'} · ${portal === 'teacher' ? '口腔问诊训练系统管理后台' : '口腔问诊训练系统'}`
   }, [path, portal])
   const [user, setUser] = useState<CurrentUser | null>()
   const [email, setEmail] = useState('')

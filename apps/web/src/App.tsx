@@ -8,10 +8,10 @@ import { resolvePortal } from './portal'
 export function PortalApp({ portal }: { portal: Portal }) {
   const portalCopy = portal === 'student'
     ? {
-        title: '口腔门诊模拟问诊系统',
+        title: '口腔问诊训练系统',
       }
     : {
-        title: '口腔模拟问诊系统管理后台',
+        title: '口腔问诊训练系统管理后台',
       }
 
   return (

@@ -91,7 +91,7 @@ def send_verification_email(*, email: str, purpose: str) -> None:
     logger.info("verification_email.started", extra=log_context)
     try:
         sent_count = send_mail(
-            subject=f"口腔模拟问诊系统{action}验证码",
+            subject=f"口腔问诊训练系统{action}验证码",
             message=(
                 f"你的{action}验证码是：{code}\n\n"
                 f"验证码 {CODE_TTL_SECONDS // 60} 分钟内有效，请勿转发给他人。"
