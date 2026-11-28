@@ -82,13 +82,13 @@ npm --prefix apps/web run dev:teacher
 
 启动后访问：
 
-- 学生登录与注册：`http://localhost:5173/`
-- 教师与管理员登录：`http://localhost:5174/`
-- API 存活检查：`http://localhost:5173/api/health/live/`
-- API 就绪检查：`http://localhost:5173/api/health/ready/`
-- 获取 CSRF Token：`http://localhost:5173/api/auth/csrf/`
+- 学生登录与注册：`http://localhost:5173/oral-sp/student/`
+- 教师与管理员登录：`http://localhost:5174/oral-sp/teacher/`
+- API 存活检查：`http://localhost:5173/oral-sp/api/health/live/`
+- API 就绪检查：`http://localhost:5173/oral-sp/api/health/ready/`
+- 获取 CSRF Token：`http://localhost:5173/oral-sp/api/auth/csrf/`
 
-学生端与教师端使用独立根地址，不再通过 `/student/` 和 `/teacher/` 页面路径区分。教师和管理员从教师入口登录后可进入病例库、班级管理、问诊任务三个工作区。自助注册仅在学生入口开放，学生必须选择一个当前有效的班级，注册成功后会自动加入该班；教师和管理员由 Django Admin 授权。入口隔离只负责交互引导，后端 API 仍会独立校验每个账号的角色权限。
+学生端与教师端分别使用 `/oral-sp/student/` 和 `/oral-sp/teacher/` 子目录入口。教师和管理员从教师入口登录后可进入病例库、班级管理、问诊任务三个工作区。自助注册仅在学生入口开放，学生必须选择一个当前有效的班级，注册成功后会自动加入该班；教师和管理员由 Django Admin 授权。入口隔离只负责交互引导，后端 API 仍会独立校验每个账号的角色权限。
 
 运行全部测试和本地构建：
 
@@ -99,7 +99,7 @@ make web-test
 make web-build
 ```
 
-生产环境由服务器本地运行 `./deploy/build-frontends.sh`，分别生成 `apps/web/dist/student/` 和 `apps/web/dist/teacher/`。如更换域名，通过 `VITE_STUDENT_ORIGIN`、`VITE_TEACHER_ORIGIN` 指定两个完整 HTTPS 根地址。Django 的 `DJANGO_ALLOWED_HOSTS` 和 `DJANGO_CSRF_TRUSTED_ORIGINS` 也要包含这两个域名。页面入口不再使用角色路径，但后端 `/api/student/`、`/api/teacher/` 命名空间会继续保留用于权限隔离。
+生产环境由 `./deploy/build-frontends.sh` 生成两个前端，分别部署到 `https://wishine.top/oral-sp/student/` 与 `https://wishine.top/oral-sp/teacher/`。各功能使用独立 URL，支持刷新和浏览器前进后退。对外接口统一为 `/oral-sp/api/`，反向代理至 Django `/api/`；两端共享登录会话，使用本项目专属 Cookie。首次迁移需更新 Nginx 路径片段和后端允许域名，详见 [部署与页面路径](docs/portal-deployment.md)。
 
 ## 最小教学流程
 
@@ -141,7 +141,7 @@ LLM_TIMEOUT_SECONDS=30
 
 1 核 1 GB 主机只运行一个 API worker。MVP 不在同一台机器运行 MinIO、Redis、Celery 或本地大模型。建议配置 1–2 GB swap，并在真实课堂前用预期人数进行一次并发测试。
 
-当前阿里云内测机采用 SQLite、Gunicorn、Nginx 和 Certbot，不需要 Docker 或 PostgreSQL。双域名、HTTPS、systemd、SQLite 备份和更新回滚流程见 [阿里云 Debian 13 原生部署文档](./docs/deployment-aliyun-debian.md)。服务器使用本地 `.env.production`，不要直接复用开发 `.env`。
+当前阿里云内测机采用 SQLite、Gunicorn、Nginx 和 Certbot，不需要 Docker 或 PostgreSQL。同域名子目录、HTTPS、systemd、SQLite 备份和更新回滚流程见 [阿里云 Debian 13 原生部署文档](./docs/deployment-aliyun-debian.md)。服务器使用本地 `.env.production`，不要直接复用开发 `.env`。
 
 页面出现服务端错误时会显示问题编号。提供问题编号、发生时间、域名和操作步骤后，可按 [生产问题定位手册](./docs/production-troubleshooting.md) 从 systemd journal 关联请求日志和业务异常。
 

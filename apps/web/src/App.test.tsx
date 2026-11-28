@@ -36,7 +36,17 @@ describe('App', () => {
     render(<App />)
 
     expect(screen.getByRole('heading', { name: '口腔门诊模拟问诊系统' })).toBeInTheDocument()
-    await waitFor(() => expect(window.location.pathname).toBe('/'))
+    await waitFor(() => expect(window.location.pathname).toBe('/oral-sp/student/login'))
+  })
+
+  it('keeps a protected deep link while asking the student to log in', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response('{"detail":"not authenticated"}', { status: 403 }),
+    )
+    window.history.replaceState({}, '', '/oral-sp/student/sessions/session-1')
+    render(<App />)
+    await screen.findByRole('button', { name: '登录' })
+    expect(window.location.pathname).toBe('/oral-sp/student/sessions/session-1')
   })
 
   it('renders the page when the account service is unavailable', async () => {

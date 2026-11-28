@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { navigate, pageUrl } from './navigation'
 
 import { AuthPanel } from './auth/AuthPanel'
 import type { Portal } from './portal'
@@ -29,11 +30,11 @@ export function App() {
     configuredPortal: import.meta.env.VITE_PORTAL,
     mode: import.meta.env.MODE,
     port: window.location.port,
+    pathname: window.location.pathname,
   })
   useEffect(() => {
-    if (window.location.pathname !== '/') {
-      window.history.replaceState({}, '', '/')
-    }
-  }, [])
+    const base = pageUrl(portal)
+    if (!window.location.pathname.startsWith(base)) navigate(base, true)
+  }, [portal])
   return <PortalApp portal={portal} />
 }

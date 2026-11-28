@@ -141,6 +141,11 @@ REST_FRAMEWORK = {
 
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
+# Avoid cookie collisions with other applications on wishine.top.
+SESSION_COOKIE_NAME = "oral_sp_sessionid"
+CSRF_COOKIE_NAME = "oral_sp_csrftoken"
+SESSION_COOKIE_PATH = "/oral-sp/"
+CSRF_COOKIE_PATH = "/oral-sp/"
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"

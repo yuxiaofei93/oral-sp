@@ -446,7 +446,7 @@ describe('StudentAssignments', () => {
         content_type: 'image/jpeg',
         size_bytes: 2048,
         deidentified_confirmed: true,
-        content_url: '/api/student/sessions/session-1/physical-exam/assets/1/content/',
+        content_url: '/oral-sp/api/student/sessions/session-1/physical-exam/assets/1/content/',
       }],
       attachments: [{
         id: 2,
@@ -456,7 +456,7 @@ describe('StudentAssignments', () => {
         content_type: 'application/x-custom',
         size_bytes: 1024,
         deidentified_confirmed: true,
-        content_url: '/api/student/sessions/session-1/physical-exam/assets/2/content/',
+        content_url: '/oral-sp/api/student/sessions/session-1/physical-exam/assets/2/content/',
       }],
     }
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {

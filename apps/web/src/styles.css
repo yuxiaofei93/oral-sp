@@ -26,7 +26,7 @@
 
 body {
   margin: 0;
-  min-width: 320px;
+  min-width: 1200px;
   min-height: 100vh;
 }
 
@@ -157,7 +157,7 @@ h1 {
   background: rgb(255 255 255 / 72%);
 }
 
-.teacher-tabs button {
+.teacher-tabs a {
   border: 0;
   border-radius: 10px;
   padding: 10px 16px;
@@ -167,7 +167,7 @@ h1 {
   cursor: pointer;
 }
 
-.teacher-tabs button.is-active {
+.teacher-tabs a.is-active {
   color: #fff;
   background: #176f60;
 }
@@ -1120,23 +1120,7 @@ h1 {
   color: #6b817c;
 }
 
-@media (max-width: 640px) {
-  .physical-exam-dialog__backdrop {
-    padding: 0;
-  }
 
-  .physical-exam-dialog {
-    width: 100%;
-    max-height: 100vh;
-    border-radius: 0;
-  }
-
-  .physical-exam-attachments a {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 4px;
-  }
-}
 
 @keyframes patient-thinking {
   0%, 60%, 100% { opacity: 0.38; transform: translateY(0); }
@@ -2538,183 +2522,69 @@ h1 {
   text-align: right;
 }
 
-@media (max-width: 900px) {
-  .case-editor__layout {
-    grid-template-columns: 1fr;
-  }
 
-  .editor-steps {
-    position: static;
-  }
 
-  .workbench-layout {
-    grid-template-columns: 1fr;
-  }
 
-  .consultation-panel {
-    position: static;
-    height: auto;
-    min-height: 630px;
-  }
 
-  .conversation {
-    min-height: 420px;
-    max-height: 60vh;
-  }
-
-  .clinical-panel {
-    position: static;
-    max-height: none;
-  }
-
-  .case-record-form {
-    overflow-y: visible;
-  }
+/* Desktop workspaces use the full browser width; navigation stays beside content. */
+.shell--portal,
+.shell--student:has(.authenticated-area) {
+  width: calc(100% - 40px);
+  max-width: none;
+  padding: 16px 0 24px;
+  gap: 12px;
 }
-
-@media (max-width: 720px) {
-  .shell {
-    width: min(100% - 28px, 1040px);
-    padding-top: 24px;
-  }
-
-  .shell--student:has(.authenticated-area) {
-    width: min(100% - 28px, 1400px);
-    padding-top: 14px;
-  }
-
-  .shell--student:has(.authenticated-area) .portal-header {
-    padding: 15px 17px;
-  }
-
-  .shell--student:has(.authenticated-area) .auth-card--account {
-    padding: 16px 17px;
-  }
-
-  .auth-card--account,
-  .workspace-header,
-  .workbench-header,
-  .assignment-list > article,
-  .case-editor__header,
-  .case-list > article {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .form-grid,
-  .assignment-form,
-  .progress-grid,
-  .statistics-summary,
-  .statistics-issues,
-  .student-filters,
-  .student-detail__facts {
-    grid-template-columns: 1fr;
-  }
-
-  .case-record-review,
-  .case-record-review__identity dl {
-    grid-template-columns: 1fr;
-  }
-
-  .case-record-section--identity dl {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 10px;
-  }
-
-  .case-record-section--identity dl > div:nth-child(2) {
-    border-right: 0;
-  }
-
-  .form-grid__wide {
-    grid-column: auto;
-  }
-
-  .case-editor__floating-save {
-    right: 14px;
-    bottom: 14px;
-    left: 14px;
-    justify-content: space-between;
-  }
-
-  .case-list__meta {
-    justify-items: stretch;
-  }
-
-  .assignment-list__action {
-    justify-items: stretch;
-  }
-
-  .exam-timer {
-    width: 100%;
-  }
-
-  .question-form > div {
-    grid-template-columns: 1fr;
-  }
-
-  .student-workbench {
-    gap: 14px;
-  }
-
-  .workbench-header {
-    padding: 17px;
-  }
-
-  .workbench-header__identity {
-    align-items: flex-start;
-    width: 100%;
-  }
-
-  .workbench-header h2 {
-    white-space: normal;
-  }
-
-  .consultation-panel {
-    min-height: 560px;
-  }
-
-  .conversation {
-    min-height: 360px;
-    max-height: 54vh;
-    padding: 18px;
-  }
-
-  .message {
-    width: min(91%, 620px);
-  }
-
-  .question-form__submit {
-    width: 100%;
-  }
-
-  .teacher-tabs {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    width: 100%;
-  }
-
-  .teacher-tabs button {
-    padding-inline: 8px;
-  }
-
-  .class-list__header,
-  .exam-list__header,
-  .exam-list__actions,
-  .roster-list article,
-  .review-score-grid article {
-    align-items: stretch;
-    grid-template-columns: 1fr;
-    flex-direction: column;
-  }
-
-  .roster-list article > .roster-list__actions,
-  .roster-list__transfer-field,
-  .student-detail__class-editor {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .student-detail__class-editor label {
-    width: 100%;
-  }
+.portal-header,
+.shell--student:has(.authenticated-area) .portal-header {
+  padding: 16px 20px;
+  border-radius: 10px;
+  box-shadow: none;
 }
+.portal-header h1,
+.shell--student:has(.authenticated-area) .portal-header h1 {
+  max-width: none;
+  font-size: 22px;
+  letter-spacing: 0;
+}
+.authenticated-area,
+.shell--student:has(.authenticated-area) .authenticated-area { gap: 12px; }
+.auth-card--account,
+.shell--student:has(.authenticated-area) .auth-card--account {
+  padding: 10px 20px;
+  min-height: 64px;
+  border-radius: 10px;
+  box-shadow: none;
+}
+.auth-card--account h2,
+.shell--student:has(.authenticated-area) .auth-card--account h2 { margin: 0 0 4px; font-size: 16px; }
+.auth-card--account .account-meta { font-size: 12px; }
+.auth-card:not(.auth-card--account) { margin-top: 48px; padding: 28px; border-radius: 12px; }
+.teacher-area { grid-template-columns: 180px minmax(0, 1fr); align-items: start; gap: 16px; }
+.teacher-tabs {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 12px 8px;
+  border-radius: 10px;
+  min-height: calc(100vh - 194px);
+  background: #fff;
+}
+.navigation-label { padding: 8px 12px 14px; color: #647a75; font-size: 12px; }
+.teacher-tabs a { display: block; text-decoration: none; border-radius: 6px; font-size: 14px; }
+.teacher-tabs a:hover { background: #edf4f1; color: #176f60; }
+.teacher-tabs a.is-active { background: #176f60; color: #fff; }
+.teacher-content { min-width: 0; }
+.teacher-workspace, .student-workspace, .case-editor { padding: 20px; border-radius: 10px; box-shadow: none; }
+.workspace-header h2, .case-editor__header h2 { font-size: 21px; }
+.case-list, .exam-list, .assignment-list { gap: 10px; }
+.case-list > article, .exam-list > article, .assignment-list > article { padding: 14px 16px; border-radius: 8px; }
+.assignment-form { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 16px; }
+.progress-grid { gap: 8px; }
+.progress-grid div { padding: 10px 12px; }
+.case-editor__layout { grid-template-columns: 170px minmax(0, 1fr); gap: 16px; }
+.editor-card { padding: 20px; border-radius: 8px; }
+.workbench-layout { grid-template-columns: minmax(0, 1.15fr) minmax(480px, 1fr); gap: 14px; }
+.workbench-header { padding: 12px 18px; }
+.consultation-panel, .clinical-panel { border-radius: 10px; box-shadow: none; }

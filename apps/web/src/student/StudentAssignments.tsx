@@ -15,6 +15,7 @@ import {
   saveStudentCaseDraft,
   startStudentSession,
 } from '../api/client'
+import { navigate, PageNotFound, pageUrl, usePagePath, useNavigationSave } from '../navigation'
 import { PhysicalExamDialog } from '../PhysicalExamDialog'
 
 const attemptNames = {
@@ -221,6 +222,8 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
       if (autoSaveTimerRef.current === timer) autoSaveTimerRef.current = null
     }
   }, [draftRevision, session.status])
+
+  useNavigationSave(persistLatestDraft, () => savedRevisionRef.current < localRevisionRef.current)
 
   function clearAutoSaveTimer() {
     if (!autoSaveTimerRef.current) return
@@ -732,6 +735,9 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
 }
 
 export function StudentAssignments() {
+  const openedSession = useRef<SimulationSession | null>(null)
+  const path = usePagePath('student')
+  const sessionId = /^sessions\/([^/]+)$/.exec(path)?.[1]
   const [assignments, setAssignments] = useState<StudentAssignment[]>([])
   const [session, setSession] = useState<SimulationSession | null>(null)
   const [loading, setLoading] = useState(true)
@@ -753,6 +759,27 @@ export function StudentAssignments() {
     void loadAssignments()
   }, [])
 
+  useEffect(() => {
+    if (!path || ['login', 'register', 'forgot-password'].includes(path)) navigate(pageUrl('student', 'assignments'), true)
+  }, [path])
+
+  useEffect(() => {
+    if (!sessionId) { setSession(null); return }
+    if (openedSession.current?.id === sessionId) {
+      setSession(openedSession.current)
+      openedSession.current = null
+      return
+    }
+    let cancelled = false
+    setSession(null)
+    setLoading(true)
+    setError('')
+    getStudentSession(sessionId).then((value) => { if (!cancelled) setSession(value) })
+      .catch((error: unknown) => { if (!cancelled) setError(error instanceof ApiError ? error.message : '问诊记录加载失败。') })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
+  }, [sessionId])
+
   const now = useMemo(() => Date.now(), [assignments])
 
   async function openAssignment(assignment: StudentAssignment) {
@@ -761,9 +788,10 @@ export function StudentAssignments() {
     try {
       if (assignment.attempt_status === 'not_started') {
         const result = await startStudentSession(assignment.id)
-        setSession(result.session)
+        openedSession.current = result.session
+        navigate(pageUrl('student', `sessions/${result.session.id}`))
       } else if (assignment.session_id) {
-        setSession(await getStudentSession(assignment.session_id))
+        navigate(pageUrl('student', `sessions/${assignment.session_id}`))
       }
     } catch (requestError: unknown) {
       const message = requestError instanceof ApiError ? requestError.message : '无法进入任务。'
@@ -778,9 +806,12 @@ export function StudentAssignments() {
     }
   }
 
-  if (session) {
-    return <Workbench initialSession={session} onExit={() => { setSession(null); void loadAssignments() }} />
+  if (session && session.id === sessionId) {
+    return <Workbench initialSession={session} onExit={() => { navigate(pageUrl('student', 'assignments')); setSession(null); void loadAssignments() }} />
   }
+
+  if (sessionId) return <section className="student-workspace"><button className="text-button" onClick={() => navigate(pageUrl('student', 'assignments'))}>← 返回问诊任务</button><p>{error || '正在加载问诊记录…'}</p></section>
+  if (path && !['assignments', 'login', 'register', 'forgot-password'].includes(path)) return <PageNotFound portal="student" />
 
   return (
     <section className="student-workspace" aria-labelledby="student-tasks-title">

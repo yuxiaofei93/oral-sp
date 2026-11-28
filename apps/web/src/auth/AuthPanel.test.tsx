@@ -273,7 +273,7 @@ describe('AuthPanel', () => {
     })).toBeInTheDocument())
     expect(screen.getByRole('link', { name: '前往学生端' })).toHaveAttribute(
       'href',
-      'http://localhost:5173/',
+      'http://localhost:5173/oral-sp/student/',
     )
     expect(screen.queryByRole('heading', { name: '问诊任务' })).not.toBeInTheDocument()
   })

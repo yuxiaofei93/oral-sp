@@ -1,3 +1,4 @@
+import { useNavigationSave } from '../navigation'
 import { ChangeEvent, ReactNode, useEffect, useRef, useState } from 'react'
 
 import {
@@ -81,6 +82,8 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
   const serverUpdatedAtRef = useRef(initialDraft.updated_at)
   const saveInFlightRef = useRef<Promise<boolean> | null>(null)
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useNavigationSave(persistLatestDraft, () => savedRevisionRef.current < revisionRef.current)
 
   function updateDraft(updater: (current: CaseDraft) => CaseDraft) {
     const updated = updater(draftRef.current)

@@ -6,7 +6,7 @@ remote=${DEPLOY_REMOTE:-origin}
 branch=${DEPLOY_BRANCH:-main}
 service_name=${DEPLOY_SERVICE_NAME:-oral-sp-api}
 health_url=${DEPLOY_HEALTH_URL:-http://127.0.0.1:8010/api/health/ready/}
-health_host=${DEPLOY_HEALTH_HOST:-wenzhen.wishine.top}
+health_host=${DEPLOY_HEALTH_HOST:-wishine.top}
 force=false
 
 log() {

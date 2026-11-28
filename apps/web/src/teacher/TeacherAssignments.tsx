@@ -10,6 +10,7 @@ import {
   listTeacherAssignments,
   releaseTeacherAssignmentFeedback,
 } from '../api/client'
+import { navigate, PageLink, PageNotFound, pageUrl, usePagePath } from '../navigation'
 import { TeacherResponses } from './TeacherResponses'
 
 function datetimeLocal(date: Date) {
@@ -18,13 +19,15 @@ function datetimeLocal(date: Date) {
 }
 
 export function TeacherAssignments() {
+  const path = usePagePath('teacher')
+  const assignmentId = /^assignments\/([^/]+)\/responses(?:\/[^/]+)?$/.exec(path)?.[1]
   const [assignments, setAssignments] = useState<TeacherAssignment[]>([])
   const [options, setOptions] = useState<AssignmentOptions>({ case_versions: [], class_groups: [] })
-  const [creating, setCreating] = useState(false)
+  const creating = path === 'assignments/new'
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
-  const [reviewing, setReviewing] = useState<TeacherAssignment | null>(null)
+  const reviewing = assignments.find((item) => item.id === assignmentId)
 
   async function loadData() {
     setLoading(true)
@@ -68,7 +71,7 @@ export function TeacherAssignments() {
         deadline_at: new Date(String(data.get('deadline_at'))).toISOString(),
       })
       form.reset()
-      setCreating(false)
+      navigate(pageUrl('teacher', 'assignments'), true)
       setMessage('问诊任务已发布，名单已生成不可变快照。')
       await loadData()
     } catch (requestError: unknown) {
@@ -113,12 +116,15 @@ export function TeacherAssignments() {
       <TeacherResponses
         assignment={reviewing}
         onClose={() => {
-          setReviewing(null)
+          navigate(pageUrl('teacher', 'assignments'))
           void loadData()
         }}
       />
     )
   }
+
+  if (assignmentId) return <section className="teacher-workspace"><PageLink href={pageUrl('teacher', 'assignments')}>← 返回问诊任务</PageLink><p>{loading ? '正在加载任务…' : error || '任务不存在或无权访问。'}</p></section>
+  if (path && !['assignments', 'assignments/new'].includes(path)) return <PageNotFound portal="teacher" />
 
   return (
     <section className="teacher-workspace" aria-labelledby="teacher-assignments-title">
@@ -126,7 +132,7 @@ export function TeacherAssignments() {
         <div>
           <h2 id="teacher-assignments-title">问诊任务</h2>
         </div>
-        <button className="button" type="button" onClick={() => setCreating((value) => !value)}>
+        <button className="button" type="button" onClick={() => navigate(pageUrl('teacher', creating ? 'assignments' : 'assignments/new'))}>
           {creating ? '取消发布' : '发布新任务'}
         </button>
       </header>
@@ -160,7 +166,7 @@ export function TeacherAssignments() {
       {loading && assignments.length === 0 && <p className="empty-state">正在加载问诊任务…</p>}
       {!loading && assignments.length === 0 && <p className="empty-state">还没有问诊任务。</p>}
 
-      <div className="exam-list">
+      {!creating && <div className="exam-list">
         {assignments.map((assignment) => (
           <article key={assignment.id}>
             <div className="exam-list__header">
@@ -176,13 +182,13 @@ export function TeacherAssignments() {
             </div>
             <div className="exam-list__actions">
               <span>截止：{new Date(assignment.deadline_at).toLocaleString('zh-CN')}</span>
-              <button className="button button--secondary" type="button" onClick={() => setReviewing(assignment)}>查看学生答卷</button>
+              <PageLink className="button button--secondary button--link" href={pageUrl('teacher', `assignments/${assignment.id}/responses`)}>查看学生答卷</PageLink>
               {assignment.status === 'open' && <button className="button button--secondary" type="button" disabled={loading} onClick={() => closeAssignment(assignment)}>结束任务</button>}
               {assignment.status === 'closed' && !assignment.feedback_released_at && <button className="button" type="button" disabled={loading} onClick={() => releaseFeedback(assignment)}>发布反馈</button>}
             </div>
           </article>
         ))}
-      </div>
+      </div>}
     </section>
   )
 }

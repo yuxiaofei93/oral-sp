@@ -70,7 +70,7 @@ describe('StudentManagement', () => {
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
-        '/api/teacher/teaching/students/?name=%E6%9E%97&email=lin%40&class_group_id=class-1',
+        '/oral-sp/api/teacher/teaching/students/?name=%E6%9E%97&email=lin%40&class_group_id=class-1',
         { credentials: 'same-origin' },
       )
     })
@@ -113,13 +113,13 @@ describe('StudentManagement', () => {
     fireEvent.click(screen.getByRole('button', { name: '查看详情' }))
 
     expect(await screen.findByRole('heading', { name: '林晓雅' })).toBeInTheDocument()
-    expect(screen.getAllByText('lin@example.com')).toHaveLength(2)
+    expect(screen.getByText('lin@example.com')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '调整班级' }))
     expect(screen.getByRole('button', { name: '保存调整' })).toBeDisabled()
     fireEvent.change(screen.getByLabelText('调整到班级'), { target: { value: 'class-2' } })
     fireEvent.click(screen.getByRole('button', { name: '保存调整' }))
 
     expect(await screen.findByText('已将林晓雅调整到“口腔二班”。')).toBeInTheDocument()
-    expect(screen.getAllByText('口腔二班')).toHaveLength(3)
+    expect(screen.getByText('口腔二班')).toBeInTheDocument()
   })
 })

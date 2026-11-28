@@ -21,10 +21,10 @@ describe('portal configuration', () => {
     expect(resolvePortal({ mode: 'development', port: '5174' })).toBe('teacher')
   })
 
-  it('switches between development portals at their root origins', () => {
+  it('switches between development portals with their subdirectory paths', () => {
     const location = { href: 'http://localhost:5174/legacy/path?query=1#section' } as Location
 
-    expect(portalHome('student', location)).toBe('http://localhost:5173/')
-    expect(portalHome('teacher', location)).toBe('http://localhost:5174/')
+    expect(portalHome('student', location)).toBe('http://localhost:5173/oral-sp/student/')
+    expect(portalHome('teacher', location)).toBe('http://localhost:5174/oral-sp/teacher/')
   })
 })

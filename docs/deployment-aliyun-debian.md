@@ -3,40 +3,19 @@
 本文档适用于当前内测环境：
 
 - 阿里云 ECS，Debian GNU/Linux 13 (trixie)。
-- 学生端：`https://wenzhen.wishine.top`。
-- 教师端：`https://manage.wishine.top`。
+- 学生端：`https://wishine.top/oral-sp/student/`。
+- 教师端：`https://wishine.top/oral-sp/teacher/`。
 - 1 核 1 GB，不使用 Docker、PostgreSQL 或 Caddy。
-- Nginx 提供双域名、React 静态文件、HTTPS 和反向代理。
+- Nginx 提供同域名子目录、React 静态文件、HTTPS 和反向代理。
 - Gunicorn 使用 1 个 worker 和 4 个线程运行 Django API，监听 `127.0.0.1:8010`，避免与同机现有的 FamilyLedger `127.0.0.1:8000` 冲突。
 - 项目位于 `/home/nick/oral-sp`，SQLite 保存在 `/home/nick/oral-sp/var/production.sqlite3`，不迁移本地测试数据。
 
-Gunicorn 不能单独提供这套系统：它只运行 Django WSGI API，不负责 React 静态文件、两个域名或 HTTPS。Nginx 是很轻量的必要入口层。
+Gunicorn 不能单独提供这套系统：它只运行 Django WSGI API，不负责 React 静态文件、子目录路由或 HTTPS。Nginx 是很轻量的必要入口层。
 
-## 1. DNS 和阿里云安全组
+## 1. 域名和网络
 
-在阿里云 DNS 中添加两条 A 记录，记录值都是 ECS 的公网 IPv4：
-
-| 主机记录 | 类型 | 记录值 |
-| --- | --- | --- |
-| `wenzhen` | A | ECS 公网 IPv4 |
-| `manage` | A | ECS 公网 IPv4 |
-
-如果存在指向其他服务器的 AAAA 记录，先删除或改正。安全组入方向只需要：
-
-- TCP `80`：来源 `0.0.0.0/0`。
-- TCP `443`：来源 `0.0.0.0/0`。
-- TCP `22`：仅允许管理员的固定公网 IP。
-
-不要对公网开放 `8000`、`8010`、`5173`、`5174` 或 `5432`。在阿里云备案控制台确认已备案的 `wishine.top` 已经接入当前 ECS。
-
-DNS 生效后检查：
-
-```bash
-dig +short wenzhen.wishine.top A
-dig +short manage.wishine.top A
-```
-
-两条命令都应返回当前 ECS 公网 IPv4。
+主域名 `wishine.top` 应解析至当前 ECS，安全组开放 80/443，SSH 限管理员 IP。API 只监听 `127.0.0.1:8010`。不要对公网开放 8000/8010 或 Vite 开发端口。
+已有主站时，在其 HTTPS server 中增加本项目路径片段；保留主站其他服务。详细步骤见 [子目录部署迁移](portal-deployment.md)。
 
 ## 2. 准备 swap
 
@@ -113,7 +92,7 @@ nano .env.production
 - `EMAIL_HOST`、`EMAIL_PORT`、`EMAIL_HOST_USER`、`EMAIL_HOST_PASSWORD`。
 - `DEFAULT_FROM_EMAIL`：SMTP 服务允许的发件地址。
 
-模板已经填好双域名、SQLite 地址和 DeepSeek 模型。如果 SMTP 使用 STARTTLS 587，改为：
+模板已经填好同域名子目录、SQLite 地址和 DeepSeek 模型。如果 SMTP 使用 STARTTLS 587，改为：
 
 ```dotenv
 EMAIL_PORT=587
@@ -142,7 +121,7 @@ sudo -u www-data ./deploy/manage-production.sh migrate
 sudo -u www-data ./deploy/manage-production.sh createsuperuser
 ```
 
-`check --deploy` 在内测期间可能提示尚未启用 HSTS preload 或全子域名 HSTS；这是当前有意保留的策略，不是启动错误。管理员可以在教师域名直接登录。
+`check --deploy` 在内测期间可能提示尚未启用 HSTS preload 或全子域名 HSTS；这是当前有意保留的策略，不是启动错误。管理员可以在教师入口直接登录。
 
 SQLite 配置使用 20 秒锁等待和 `IMMEDIATE` 事务，Gunicorn 只有一个进程，避免在低配机器上放大写入竞争。如果内测日志出现 `database is locked`，说明并发写入已经超过 SQLite 的适用范围，应迁移 PostgreSQL，而不是继续增加 Gunicorn worker。
 
@@ -179,110 +158,30 @@ sudo systemctl status oral-sp-api --no-pager
 
 ```bash
 curl --fail --silent --show-error \
-  -H 'Host: wenzhen.wishine.top' \
+  -H 'Host: wishine.top' \
   -H 'X-Forwarded-Proto: https' \
   http://127.0.0.1:8010/api/health/ready/
 ```
 
 预期返回 `status: ok` 和 `database: ready`。Gunicorn 只监听 `127.0.0.1:8010`，公网不能直接访问。
 
-## 10. 安装 Nginx 初始 HTTP 配置
+## 10. 配置 Nginx 子目录和 HTTPS
 
-```bash
-cd /home/nick/oral-sp
-sudo install -d -m 755 /var/www/certbot
-sudo install -m 644 deploy/nginx/oral-sp-http.conf /etc/nginx/sites-available/oral-sp
-sudo ln -s /etc/nginx/sites-available/oral-sp /etc/nginx/sites-enabled/oral-sp
-```
+按 [子目录部署迁移](portal-deployment.md#从旧子域名迁移) 安装 `deploy/nginx/oral-sp-locations.conf`，将其 include 到已有 `wishine.top` HTTPS server。主站已有证书时直接沿用，不再为学生和教师分别申请证书。
 
-如果 `/etc/nginx/sites-enabled/default` 存在，只删除这个默认站点的符号链接：
+如果是全新站点，可参考 `deploy/nginx/oral-sp-http.conf` 进行 HTTP 初始化，并为 `wishine.top` 申请证书，再参考 `deploy/nginx/oral-sp.conf` 配置 HTTPS。该独立示例读取 `/etc/nginx/ssl/oral-sp/wishine.pem` 和 `wishine.key`；把实际证书安装或链接到这两个文件。
 
-```bash
-sudo unlink /etc/nginx/sites-enabled/default
-```
-
-然后：
+## 11. 检查入口
 
 ```bash
 sudo nginx -t
-sudo systemctl enable --now nginx
 sudo systemctl reload nginx
-curl --head http://wenzhen.wishine.top/
-curl --head http://manage.wishine.top/
+curl --fail https://wishine.top/oral-sp/api/health/ready/
+curl --head https://wishine.top/oral-sp/student/assignments
+curl --head https://wishine.top/oral-sp/teacher/cases
 ```
 
-## 11. 安装 HTTPS 证书
-
-Nginx 从下列固定路径读取学生端和教师端的独立证书：
-
-```bash
-sudo install -d -o root -g root -m 700 /etc/nginx/ssl/oral-sp
-```
-
-### 方式 A：Let's Encrypt
-
-把命令中的联系邮箱替换成你的证书通知邮箱：
-
-```bash
-sudo certbot certonly \
-  --webroot \
-  --webroot-path /var/www/certbot \
-  --cert-name oral-sp \
-  --domain wenzhen.wishine.top \
-  --domain manage.wishine.top \
-  --email replace-with-your-email@example.com \
-  --agree-tos \
-  --no-eff-email
-```
-
-证书成功后，将两个域名的标准路径指向同一张多域名证书：
-
-```bash
-cd /home/nick/oral-sp
-sudo ln -sfn /etc/letsencrypt/live/oral-sp/fullchain.pem /etc/nginx/ssl/oral-sp/wenzhen.pem
-sudo ln -sfn /etc/letsencrypt/live/oral-sp/privkey.pem /etc/nginx/ssl/oral-sp/wenzhen.key
-sudo ln -sfn /etc/letsencrypt/live/oral-sp/fullchain.pem /etc/nginx/ssl/oral-sp/manage.pem
-sudo ln -sfn /etc/letsencrypt/live/oral-sp/privkey.pem /etc/nginx/ssl/oral-sp/manage.key
-sudo install -d -m 755 /etc/letsencrypt/renewal-hooks/deploy
-sudo install -m 755 deploy/certbot-reload-nginx.sh /etc/letsencrypt/renewal-hooks/deploy/reload-nginx
-sudo certbot renew --dry-run
-```
-
-### 方式 B：阿里云个人测试证书
-
-分别为两个域名下载 Nginx 格式的证书，上传到 `/home/nick/certs-upload`，再安装到固定路径：
-
-```bash
-sudo install -m 644 /home/nick/certs-upload/wenzhen.wishine.top.pem /etc/nginx/ssl/oral-sp/wenzhen.pem
-sudo install -m 600 /home/nick/certs-upload/wenzhen.wishine.top.key /etc/nginx/ssl/oral-sp/wenzhen.key
-sudo install -m 644 /home/nick/certs-upload/manage.wishine.top.pem /etc/nginx/ssl/oral-sp/manage.pem
-sudo install -m 600 /home/nick/certs-upload/manage.wishine.top.key /etc/nginx/ssl/oral-sp/manage.key
-```
-
-个人测试证书需要在到期前重新申请并重复上述安装操作。
-
-### 启用 HTTPS
-
-证书安装后切换到仓库内的正式 HTTPS 配置：
-
-```bash
-cd /home/nick/oral-sp
-sudo install -m 644 deploy/nginx/oral-sp.conf /etc/nginx/sites-available/oral-sp
-sudo nginx -t
-sudo systemctl reload nginx
-```
-
-对外检查：
-
-```bash
-curl --fail --silent --show-error https://wenzhen.wishine.top/api/health/ready/
-curl --fail --silent --show-error https://manage.wishine.top/api/health/ready/
-```
-
-浏览器分别打开：
-
-- `https://wenzhen.wishine.top`
-- `https://manage.wishine.top`
+浏览器打开学生和教师子目录，登录后刷新子页面，确认路径与资源均正确。
 
 ## 12. 首次内测验收
 

@@ -1,3 +1,4 @@
+import { navigate, pageUrl, usePagePath } from '../navigation'
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 
 import {
@@ -23,6 +24,21 @@ function joinedDate(value: string) {
 }
 
 export function StudentManagement() {
+  const path = usePagePath('teacher')
+  const studentId = /^students\/([^/]+)$/.exec(path)?.[1]
+  useEffect(() => {
+    setSelectedStudent(null)
+    setEditingClass(false)
+    if (!studentId) return
+    let cancelled = false
+    setDetailLoading(true)
+    setError('')
+    getManagedStudent(studentId).then((value) => { if (!cancelled) setSelectedStudent(value) })
+      .catch((error: unknown) => { if (!cancelled) setError(error instanceof ApiError ? error.message : '学员信息加载失败。') })
+      .finally(() => { if (!cancelled) setDetailLoading(false) })
+    return () => { cancelled = true }
+  }, [studentId])
+
   const [students, setStudents] = useState<ManagedStudent[]>([])
   const [classes, setClasses] = useState<TeachingClass[]>([])
   const [nameFilter, setNameFilter] = useState('')
@@ -64,6 +80,7 @@ export function StudentManagement() {
 
   function handleFilter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    navigate(pageUrl('teacher', 'students'))
     setSelectedStudent(null)
     setEditingClass(false)
     setMessage('')
@@ -78,24 +95,11 @@ export function StudentManagement() {
     setNameFilter('')
     setEmailFilter('')
     setClassFilter('')
+    navigate(pageUrl('teacher', 'students'))
     setSelectedStudent(null)
     setEditingClass(false)
     setMessage('')
     void loadData()
-  }
-
-  async function openStudent(studentId: string) {
-    setDetailLoading(true)
-    setError('')
-    setMessage('')
-    setEditingClass(false)
-    try {
-      setSelectedStudent(await getManagedStudent(studentId))
-    } catch (requestError: unknown) {
-      setError(requestError instanceof ApiError ? requestError.message : '学员信息加载失败。')
-    } finally {
-      setDetailLoading(false)
-    }
   }
 
   function startClassChange() {
@@ -142,7 +146,7 @@ export function StudentManagement() {
         </div>
       </header>
 
-      <form className="student-filters" aria-label="筛选学员" onSubmit={handleFilter}>
+      {!studentId && <form className="student-filters" aria-label="筛选学员" onSubmit={handleFilter}>
         <label>
           姓名
           <input
@@ -177,14 +181,14 @@ export function StudentManagement() {
             重置
           </button>
         </div>
-      </form>
+      </form>}
 
       {error && <p className="form-error">{error}</p>}
       {message && <p className="form-success">{message}</p>}
       {loading && students.length === 0 && <p className="empty-state">正在加载学员…</p>}
-      {!loading && students.length === 0 && <p className="empty-state">没有符合条件的学员。</p>}
+      {!studentId && !loading && students.length === 0 && <p className="empty-state">没有符合条件的学员。</p>}
 
-      {students.length > 0 && (
+      {!studentId && students.length > 0 && (
         <div className="student-table-wrap">
           <table className="student-table">
             <thead>
@@ -214,7 +218,7 @@ export function StudentManagement() {
                       className="text-button"
                       type="button"
                       disabled={detailLoading}
-                      onClick={() => openStudent(student.id)}
+                      onClick={() => navigate(pageUrl('teacher', `students/${student.id}`))}
                     >
                       查看详情
                     </button>
@@ -226,6 +230,8 @@ export function StudentManagement() {
         </div>
       )}
 
+      {studentId && !selectedStudent && <p className="empty-state">{detailLoading ? '正在加载学员信息…' : '学员信息不可用。'}</p>}
+      {studentId && <button className="text-button" onClick={() => navigate(pageUrl('teacher', 'students'))}>← 返回学员列表</button>}
       {selectedStudent && (
         <section className="student-detail" aria-labelledby="student-detail-title">
           <header>
@@ -237,6 +243,7 @@ export function StudentManagement() {
               className="text-button"
               type="button"
               onClick={() => {
+                navigate(pageUrl('teacher', 'students'))
                 setSelectedStudent(null)
                 setEditingClass(false)
               }}

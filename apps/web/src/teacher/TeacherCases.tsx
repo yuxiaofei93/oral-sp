@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import {
   ApiError,
@@ -8,9 +8,13 @@ import {
   getCaseDraft,
   listTeacherCases,
 } from '../api/client'
+import { navigate, PageLink, PageNotFound, pageUrl, usePagePath } from '../navigation'
 import { CaseEditor } from './CaseEditor'
 
 export function TeacherCases() {
+  const createdDraft = useRef<CaseDraft | null>(null)
+  const path = usePagePath('teacher')
+  const caseId = /^cases\/([^/]+)\/edit$/.exec(path)?.[1]
   const [cases, setCases] = useState<CaseSummary[]>([])
   const [draft, setDraft] = useState<CaseDraft | null>(null)
   const [loading, setLoading] = useState(true)
@@ -32,26 +36,32 @@ export function TeacherCases() {
     void loadCases()
   }, [])
 
+  useEffect(() => {
+    setDraft(null)
+    if (!caseId) return
+    if (createdDraft.current?.case_id === caseId) {
+      setDraft(createdDraft.current)
+      createdDraft.current = null
+      return
+    }
+    let cancelled = false
+    setLoading(true)
+    setError('')
+    getCaseDraft(caseId).then((value) => { if (!cancelled) setDraft(value) })
+      .catch((error: unknown) => { if (!cancelled) setError(error instanceof ApiError ? error.message : '病例草稿加载失败。') })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
+  }, [caseId])
+
   async function handleCreate() {
     setLoading(true)
     setError('')
     try {
       const nextDraft = await createTeacherCase()
-      setDraft(nextDraft)
+      createdDraft.current = nextDraft
+      navigate(pageUrl('teacher', `cases/${nextDraft.case_id}/edit`))
     } catch (requestError: unknown) {
       setError(requestError instanceof ApiError ? requestError.message : '病例创建失败。')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  async function openCase(caseId: string) {
-    setLoading(true)
-    setError('')
-    try {
-      setDraft(await getCaseDraft(caseId))
-    } catch (requestError: unknown) {
-      setError(requestError instanceof ApiError ? requestError.message : '病例草稿加载失败。')
     } finally {
       setLoading(false)
     }
@@ -62,12 +72,16 @@ export function TeacherCases() {
       <CaseEditor
         initialDraft={draft}
         onClose={() => {
+          navigate(pageUrl('teacher', 'cases'))
           setDraft(null)
           void loadCases()
         }}
       />
     )
   }
+
+  if (path && path !== 'cases' && !caseId) return <PageNotFound portal="teacher" />
+  if (caseId) return <section className="teacher-workspace"><PageLink href={pageUrl('teacher', 'cases')}>← 返回病例库</PageLink><p>{error || '正在加载病例…'}</p></section>
 
   return (
     <section className="teacher-workspace" aria-labelledby="teacher-cases-title">
@@ -93,7 +107,7 @@ export function TeacherCases() {
             </div>
             <div className="case-list__meta">
               <span>{item.latest_published ? `已发布 v${item.latest_published.version_number}` : '尚未发布'}</span>
-              <button className="button button--secondary" type="button" onClick={() => openCase(item.id)}>编辑病例</button>
+              <PageLink className="button button--secondary button--link" href={pageUrl('teacher', `cases/${item.id}/edit`)}>编辑病例</PageLink>
             </div>
           </article>
         ))}

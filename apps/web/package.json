@@ -7,7 +7,7 @@
     "dev": "vite --mode student --host 0.0.0.0 --port 5173 --strictPort",
     "dev:student": "vite --mode student --host 0.0.0.0 --port 5173 --strictPort",
     "dev:teacher": "vite --mode teacher --host 0.0.0.0 --port 5174 --strictPort",
-    "build": "tsc -b && vite build --mode student",
+    "build": "npm run build:student && npm run build:teacher",
     "build:student": "tsc -b && vite build --mode student --outDir dist/student",
     "build:teacher": "tsc -b && vite build --mode teacher --outDir dist/teacher",
     "test": "vitest run",

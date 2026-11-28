@@ -266,7 +266,7 @@ describe('CaseEditor', () => {
               content_type: 'image/jpeg',
               size_bytes: 2048,
               deidentified_confirmed: true,
-              content_url: '/api/teacher/cases/case-1/draft/physical-exam/assets/1/content/',
+              content_url: '/oral-sp/api/teacher/cases/case-1/draft/physical-exam/assets/1/content/',
             }],
           },
         }), { status: 201 }))
@@ -284,7 +284,7 @@ describe('CaseEditor', () => {
 
     expect(await screen.findByRole('img', { name: '口内照.jpg' })).toHaveAttribute(
       'src',
-      '/api/teacher/cases/case-1/draft/physical-exam/assets/1/content/',
+      '/oral-sp/api/teacher/cases/case-1/draft/physical-exam/assets/1/content/',
     )
   })
 

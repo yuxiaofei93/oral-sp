@@ -98,7 +98,7 @@ describe('TeacherCases', () => {
     expect(await screen.findByRole('heading', { name: '病例库' })).toBeInTheDocument()
     expect(screen.queryByText('TEACHER WORKSPACE')).not.toBeInTheDocument()
     expect(screen.queryByText('用标准表单维护病例事实、检查、诊断和评分规则，不需要编写提示词。')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '编辑病例' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '编辑病例' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '编辑草稿' })).not.toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: '新建病例' }))
 
@@ -147,7 +147,7 @@ describe('TeacherCases', () => {
     })
 
     render(<TeacherCases />)
-    fireEvent.click(await screen.findByRole('button', { name: '编辑病例' }))
+    fireEvent.click(await screen.findByRole('link', { name: '编辑病例' }))
     fireEvent.change(await screen.findByLabelText('病例名称（仅教师可见）'), {
       target: { value: '保存后的病例' },
     })

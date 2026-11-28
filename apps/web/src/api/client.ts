@@ -580,7 +580,11 @@ function collectValidationErrors(value: unknown, path: ValidationErrorPath = [])
 async function parseResponse<T>(response: Response): Promise<T> {
   if (response.status === 204) return undefined as T
 
-  const data: unknown = await response.json().catch(() => null)
+  const data: unknown = await response.text().then((body) => JSON.parse(body, (key, value: unknown) => (
+    key === 'content_url' && typeof value === 'string'
+      ? value.replace(/^\/api\//, '/oral-sp/api/')
+      : value
+  ))).catch(() => null)
   if (!response.ok) {
     let message = '请求失败，请稍后重试。'
     let bodyRequestId = ''
@@ -603,7 +607,7 @@ async function parseResponse<T>(response: Response): Promise<T> {
 }
 
 async function getCsrfToken(): Promise<string> {
-  const response = await fetch('/api/auth/csrf/', {
+  const response = await fetch('/oral-sp/api/auth/csrf/', {
     credentials: 'same-origin',
   })
   const data = await parseResponse<{ csrf_token: string }>(response)
@@ -616,7 +620,7 @@ async function mutate<T>(
   payload?: unknown,
 ): Promise<T> {
   const csrfToken = await getCsrfToken()
-  const response = await fetch(path, {
+  const response = await fetch(path.replace(/^\/api\//, '/oral-sp/api/'), {
     method,
     credentials: 'same-origin',
     headers: {
@@ -630,7 +634,7 @@ async function mutate<T>(
 
 async function mutateForm<T>(path: string, payload: FormData): Promise<T> {
   const csrfToken = await getCsrfToken()
-  const response = await fetch(path, {
+  const response = await fetch(path.replace(/^\/api\//, '/oral-sp/api/'), {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'X-CSRFToken': csrfToken },
@@ -640,7 +644,7 @@ async function mutateForm<T>(path: string, payload: FormData): Promise<T> {
 }
 
 export async function getCurrentUser(): Promise<CurrentUser> {
-  const response = await fetch('/api/auth/me/', { credentials: 'same-origin' })
+  const response = await fetch('/oral-sp/api/auth/me/', { credentials: 'same-origin' })
   return parseResponse<CurrentUser>(response)
 }
 
@@ -665,7 +669,7 @@ export function resetPassword(payload: {
 }
 
 export async function listRegistrationClasses(): Promise<RegistrationClass[]> {
-  const response = await fetch('/api/auth/registration-classes/', {
+  const response = await fetch('/oral-sp/api/auth/registration-classes/', {
     credentials: 'same-origin',
   })
   return parseResponse<RegistrationClass[]>(response)
@@ -680,7 +684,7 @@ export function signOut(): Promise<void> {
 }
 
 export async function listTeacherCases(): Promise<CaseSummary[]> {
-  const response = await fetch('/api/teacher/cases/', { credentials: 'same-origin' })
+  const response = await fetch('/oral-sp/api/teacher/cases/', { credentials: 'same-origin' })
   return parseResponse<CaseSummary[]>(response)
 }
 
@@ -689,7 +693,7 @@ export function createTeacherCase(): Promise<CaseDraft> {
 }
 
 export async function getPatientPromptTemplate(): Promise<PatientPromptTemplate> {
-  const response = await fetch('/api/teacher/cases/patient-prompt-template/', {
+  const response = await fetch('/oral-sp/api/teacher/cases/patient-prompt-template/', {
     credentials: 'same-origin',
   })
   return parseResponse<PatientPromptTemplate>(response)
@@ -704,7 +708,7 @@ export function savePatientPromptTemplate(content: string): Promise<PatientPromp
 }
 
 export async function getPatientFollowUpTemplate(): Promise<PatientFollowUpTemplate> {
-  const response = await fetch('/api/teacher/cases/patient-follow-up-template/', {
+  const response = await fetch('/oral-sp/api/teacher/cases/patient-follow-up-template/', {
     credentials: 'same-origin',
   })
   return parseResponse<PatientFollowUpTemplate>(response)
@@ -722,7 +726,7 @@ export function savePatientFollowUpTemplate(
 }
 
 export async function getCaseDraft(caseId: string): Promise<CaseDraft> {
-  const response = await fetch(`/api/teacher/cases/${caseId}/draft/`, {
+  const response = await fetch(`/oral-sp/api/teacher/cases/${caseId}/draft/`, {
     credentials: 'same-origin',
   })
   return parseResponse<CaseDraft>(response)
@@ -775,7 +779,7 @@ export function publishCase(caseId: string): Promise<{
 }
 
 export async function listStudentAssignments(): Promise<StudentAssignment[]> {
-  const response = await fetch('/api/student/assignments/', { credentials: 'same-origin' })
+  const response = await fetch('/oral-sp/api/student/assignments/', { credentials: 'same-origin' })
   return parseResponse<StudentAssignment[]>(response)
 }
 
@@ -786,7 +790,7 @@ export function startStudentSession(
 }
 
 export async function getStudentSession(sessionId: string): Promise<SimulationSession> {
-  const response = await fetch(`/api/student/sessions/${sessionId}/`, {
+  const response = await fetch(`/oral-sp/api/student/sessions/${sessionId}/`, {
     credentials: 'same-origin',
   })
   return parseResponse<SimulationSession>(response)
@@ -833,14 +837,14 @@ export function completeStudentSession(
 }
 
 export async function getSessionFeedback(sessionId: string): Promise<SessionFeedback> {
-  const response = await fetch(`/api/student/sessions/${sessionId}/feedback/`, {
+  const response = await fetch(`/oral-sp/api/student/sessions/${sessionId}/feedback/`, {
     credentials: 'same-origin',
   })
   return parseResponse<SessionFeedback>(response)
 }
 
 export async function listTeachingClasses(): Promise<TeachingClass[]> {
-  const response = await fetch('/api/teacher/teaching/classes/', {
+  const response = await fetch('/oral-sp/api/teacher/teaching/classes/', {
     credentials: 'same-origin',
   })
   return parseResponse<TeachingClass[]>(response)
@@ -878,14 +882,14 @@ export async function listManagedStudents(
   if (filters.email) query.set('email', filters.email)
   if (filters.class_group_id) query.set('class_group_id', filters.class_group_id)
   const suffix = query.size > 0 ? `?${query.toString()}` : ''
-  const response = await fetch(`/api/teacher/teaching/students/${suffix}`, {
+  const response = await fetch(`/oral-sp/api/teacher/teaching/students/${suffix}`, {
     credentials: 'same-origin',
   })
   return parseResponse<ManagedStudent[]>(response)
 }
 
 export async function getManagedStudent(studentId: string): Promise<ManagedStudent> {
-  const response = await fetch(`/api/teacher/teaching/students/${studentId}/`, {
+  const response = await fetch(`/oral-sp/api/teacher/teaching/students/${studentId}/`, {
     credentials: 'same-origin',
   })
   return parseResponse<ManagedStudent>(response)
@@ -901,12 +905,12 @@ export function updateManagedStudentClass(
 }
 
 export async function listTeacherAssignments(): Promise<TeacherAssignment[]> {
-  const response = await fetch('/api/teacher/assignments/', { credentials: 'same-origin' })
+  const response = await fetch('/oral-sp/api/teacher/assignments/', { credentials: 'same-origin' })
   return parseResponse<TeacherAssignment[]>(response)
 }
 
 export async function getAssignmentOptions(): Promise<AssignmentOptions> {
-  const response = await fetch('/api/teacher/assignments/options/', {
+  const response = await fetch('/oral-sp/api/teacher/assignments/options/', {
     credentials: 'same-origin',
   })
   return parseResponse<AssignmentOptions>(response)
@@ -934,7 +938,7 @@ export function releaseTeacherAssignmentFeedback(
 }
 
 export async function listTeacherResponses(assignmentId: string): Promise<TeacherResponseRow[]> {
-  const response = await fetch(`/api/teacher/assignments/${assignmentId}/responses/`, {
+  const response = await fetch(`/oral-sp/api/teacher/assignments/${assignmentId}/responses/`, {
     credentials: 'same-origin',
   })
   return parseResponse<TeacherResponseRow[]>(response)
@@ -943,18 +947,18 @@ export async function listTeacherResponses(assignmentId: string): Promise<Teache
 export async function getTeacherAssignmentStatistics(
   assignmentId: string,
 ): Promise<AssignmentStatistics> {
-  const response = await fetch(`/api/teacher/assignments/${assignmentId}/statistics/`, {
+  const response = await fetch(`/oral-sp/api/teacher/assignments/${assignmentId}/statistics/`, {
     credentials: 'same-origin',
   })
   return parseResponse<AssignmentStatistics>(response)
 }
 
 export function teacherAssignmentCsvUrl(assignmentId: string): string {
-  return `/api/teacher/assignments/${assignmentId}/export.csv`
+  return `/oral-sp/api/teacher/assignments/${assignmentId}/export.csv`
 }
 
 export async function getTeacherSessionRecord(sessionId: string): Promise<TeacherSessionRecord> {
-  const response = await fetch(`/api/teacher/sessions/${sessionId}/record/`, {
+  const response = await fetch(`/oral-sp/api/teacher/sessions/${sessionId}/record/`, {
     credentials: 'same-origin',
   })
   return parseResponse<TeacherSessionRecord>(response)

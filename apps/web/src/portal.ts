@@ -7,14 +7,18 @@ export function resolvePortal({
   configuredPortal,
   mode,
   port,
+  pathname = '',
 }: {
   configuredPortal?: string
   mode?: string
   port: string
+  pathname?: string
 }): Portal {
   if (configuredPortal === 'student' || configuredPortal === 'teacher') {
     return configuredPortal
   }
+  if (pathname.startsWith('/oral-sp/teacher')) return 'teacher'
+  if (pathname.startsWith('/oral-sp/student')) return 'student'
   if (mode === 'teacher' || port === DEFAULT_TEACHER_PORT) return 'teacher'
   return 'student'
 }
@@ -33,9 +37,11 @@ export function portalHome(portal: Portal, location: Location = window.location)
   if (configuredOrigin) return configuredOrigin
 
   const url = new URL(location.href)
-  url.pathname = '/'
+  url.pathname = `/oral-sp/${portal}/`
   url.search = ''
   url.hash = ''
-  url.port = portal === 'student' ? DEFAULT_STUDENT_PORT : DEFAULT_TEACHER_PORT
+  if (['localhost', '127.0.0.1'].includes(url.hostname)) {
+    url.port = portal === 'student' ? DEFAULT_STUDENT_PORT : DEFAULT_TEACHER_PORT
+  }
   return url.toString()
 }

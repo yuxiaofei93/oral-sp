@@ -1,30 +1,36 @@
-import { useState } from 'react'
-
+import { useEffect } from 'react'
+import { navigate, PageLink, PageNotFound, pageUrl, usePagePath } from '../navigation'
 import { ClassManagement } from './ClassManagement'
 import { PatientPromptTemplateEditor } from './PatientPromptTemplateEditor'
 import { StudentManagement } from './StudentManagement'
 import { TeacherAssignments } from './TeacherAssignments'
 import { TeacherCases } from './TeacherCases'
 
-type WorkspaceTab = 'cases' | 'assignments' | 'students' | 'classes' | 'system_settings'
-
 export function TeacherWorkspace({ isAdministrator = false }: { isAdministrator?: boolean }) {
-  const [tab, setTab] = useState<WorkspaceTab>('cases')
-
+  const path = usePagePath('teacher')
+  const tab = path.split('/')[0] || 'cases'
+  useEffect(() => {
+    if (!path || ['login', 'forgot-password'].includes(path)) navigate(pageUrl('teacher', 'cases'), true)
+  }, [path])
+  const pages = [
+    ['cases', '病例库'], ['assignments', '问诊任务'],
+    ...(isAdministrator ? [['students', '学员管理']] : []),
+    ['classes', '班级管理'], ['settings', '系统设置'],
+  ]
   return (
     <div className="teacher-area">
       <nav className="teacher-tabs" aria-label="教师工作区">
-        <button className={tab === 'cases' ? 'is-active' : ''} type="button" onClick={() => setTab('cases')}>病例库</button>
-        <button className={tab === 'assignments' ? 'is-active' : ''} type="button" onClick={() => setTab('assignments')}>问诊任务</button>
-        {isAdministrator && <button className={tab === 'students' ? 'is-active' : ''} type="button" onClick={() => setTab('students')}>学员管理</button>}
-        <button className={tab === 'classes' ? 'is-active' : ''} type="button" onClick={() => setTab('classes')}>班级管理</button>
-        <button className={tab === 'system_settings' ? 'is-active' : ''} type="button" onClick={() => setTab('system_settings')}>系统设置</button>
+        <span className="navigation-label">教学管理</span>
+        {pages.map(([key, label]) => <PageLink key={key} href={pageUrl('teacher', key)} className={tab === key ? 'is-active' : ''} aria-current={tab === key ? 'page' : undefined}>{label}</PageLink>)}
       </nav>
-      {tab === 'cases' && <TeacherCases />}
-      {tab === 'assignments' && <TeacherAssignments />}
-      {tab === 'students' && isAdministrator && <StudentManagement />}
-      {tab === 'classes' && <ClassManagement />}
-      {tab === 'system_settings' && <PatientPromptTemplateEditor />}
+      <div className="teacher-content">
+        {tab === 'cases' ? <TeacherCases />
+          : tab === 'assignments' ? <TeacherAssignments />
+          : /^students(?:\/[^/]+)?$/.test(path) && isAdministrator ? <StudentManagement />
+          : path === 'classes' ? <ClassManagement />
+          : path === 'settings' ? <PatientPromptTemplateEditor />
+          : <PageNotFound portal="teacher" />}
+      </div>
     </div>
   )
 }

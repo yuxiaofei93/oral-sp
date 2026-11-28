@@ -35,7 +35,7 @@ describe('TeacherResponses', () => {
   it('shows traceable evidence and submits a teacher review', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       const url = String(input)
-      if (url.endsWith('/api/auth/csrf/')) {
+      if (url.endsWith('/oral-sp/api/auth/csrf/')) {
         return Promise.resolve(new Response(JSON.stringify({ csrf_token: 'test-token' }), { status: 200 }))
       }
       if (url.endsWith('/session-1/reviews/')) {
@@ -178,7 +178,7 @@ describe('TeacherResponses', () => {
     expect(screen.getByRole('button', { name: '← 返回问诊任务' })).toBeInTheDocument()
     expect(screen.getByText('88.89%')).toBeInTheDocument()
     expect(screen.getByText('疼痛部位')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '导出 CSV' })).toHaveAttribute('href', '/api/teacher/assignments/assignment-1/export.csv')
+    expect(screen.getByRole('link', { name: '导出 CSV' })).toHaveAttribute('href', '/oral-sp/api/teacher/assignments/assignment-1/export.csv')
     fireEvent.click(screen.getByRole('button', { name: '查看答卷' }))
 
     await waitFor(() => expect(screen.getByRole('heading', { name: '学生甲的答卷' })).toBeInTheDocument())

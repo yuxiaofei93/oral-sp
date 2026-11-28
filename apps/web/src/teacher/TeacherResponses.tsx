@@ -1,3 +1,4 @@
+import { navigate, pageUrl, usePagePath } from '../navigation'
 import { type FormEvent, useEffect, useState } from 'react'
 
 import {
@@ -59,6 +60,22 @@ export function TeacherResponses({
   assignment: TeacherAssignment
   onClose: () => void
 }) {
+  const path = usePagePath('teacher')
+  const sessionId = path.split('/')[3]
+  useEffect(() => {
+    setRecord(null)
+    if (!sessionId) return
+    let cancelled = false
+    setLoading(true)
+    setError('')
+    getTeacherSessionRecord(sessionId).then((value) => {
+      if (!cancelled) { setRecord(value); loadReviewDraft(value) }
+    }).catch((error: unknown) => {
+      if (!cancelled) setError(error instanceof ApiError ? error.message : '学生答卷加载失败。')
+    }).finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
+  }, [sessionId])
+
   const [rows, setRows] = useState<TeacherResponseRow[]>([])
   const [statistics, setStatistics] = useState<AssignmentStatistics | null>(null)
   const [record, setRecord] = useState<TeacherSessionRecord | null>(null)
@@ -95,20 +112,6 @@ export function TeacherResponses({
     setReviewScores(scores)
     setReviewReasons(reasons)
     setTeacherComment(nextRecord.latest_review?.comment ?? '')
-  }
-
-  async function openRecord(sessionId: string) {
-    setLoading(true)
-    setError('')
-    try {
-      const nextRecord = await getTeacherSessionRecord(sessionId)
-      setRecord(nextRecord)
-      loadReviewDraft(nextRecord)
-    } catch (requestError: unknown) {
-      setError(requestError instanceof ApiError ? requestError.message : '学生答卷加载失败。')
-    } finally {
-      setLoading(false)
-    }
   }
 
   async function submitReview(event: FormEvent) {
@@ -154,7 +157,7 @@ export function TeacherResponses({
       <section className="teacher-workspace response-record" aria-labelledby="student-record-title">
         <header className="workspace-header">
           <div>
-            <button className="text-button" type="button" onClick={() => setRecord(null)}>← 返回答卷列表</button>
+            <button className="text-button" type="button" onClick={() => navigate(pageUrl('teacher', `assignments/${assignment.id}/responses`))}>← 返回答卷列表</button>
             <h2 id="student-record-title">{record.student_name}的答卷</h2>
             <p>{record.student_email} · {attemptNames[record.status]}</p>
           </div>
@@ -344,7 +347,7 @@ export function TeacherResponses({
                 <td>{attemptNames[row.attempt_status]}</td>
                 <td>{elapsed(row.elapsed_seconds)}</td>
                 <td>{row.score ? `${row.score.final_score} / ${row.score.scored_maximum}` : '—'}</td>
-                <td><button className="text-button" type="button" disabled={!row.session_id || loading} onClick={() => row.session_id && openRecord(row.session_id)}>查看答卷</button></td>
+                <td><button className="text-button" type="button" disabled={!row.session_id || loading} onClick={() => row.session_id && navigate(pageUrl('teacher', `assignments/${assignment.id}/responses/${row.session_id}`))}>查看答卷</button></td>
               </tr>
             ))}
           </tbody>

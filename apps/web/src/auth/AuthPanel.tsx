@@ -16,6 +16,7 @@ import {
 import { StudentAssignments } from '../student/StudentAssignments'
 import { TeacherWorkspace } from '../teacher/TeacherWorkspace'
 import { portalHome } from '../portal'
+import { navigate, pageUrl, savePendingChanges, usePagePath } from '../navigation'
 
 type Mode = 'login' | 'register' | 'forgot_password'
 type Portal = 'student' | 'teacher'
@@ -92,7 +93,13 @@ function accountMeta(user: CurrentUser) {
 }
 
 export function AuthPanel({ portal }: AuthPanelProps) {
-  const [mode, setMode] = useState<Mode>('login')
+  const path = usePagePath(portal)
+  const mode: Mode = path === 'register' && portal === 'student' ? 'register' : path === 'forgot-password' ? 'forgot_password' : 'login'
+  useEffect(() => {
+    const page = path.split('/')[0]
+    const names: Record<string, string> = { login: '登录', register: '注册', 'forgot-password': '找回密码', cases: '病例库', assignments: '问诊任务', sessions: '问诊记录', students: '学员管理', classes: '班级管理', settings: '系统设置' }
+    document.title = `${names[page] || '工作区'} · ${portal === 'teacher' ? '口腔教学管理' : '口腔模拟问诊'}`
+  }, [path, portal])
   const [user, setUser] = useState<CurrentUser | null>()
   const [email, setEmail] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -129,7 +136,7 @@ export function AuthPanel({ portal }: AuthPanelProps) {
   }, [codeResendSeconds])
 
   function changeMode(nextMode: Mode) {
-    setMode(nextMode)
+    navigate(pageUrl(portal, nextMode === 'forgot_password' ? 'forgot-password' : nextMode))
     setCodeConfirmation(null)
     setError('')
     setNotice('')
@@ -227,8 +234,10 @@ export function AuthPanel({ portal }: AuthPanelProps) {
     setSubmitting(true)
     setError('')
     try {
+      if (!await savePendingChanges()) return
       await signOut()
       setUser(null)
+      navigate(pageUrl(portal, 'login'), true)
     } catch (requestError: unknown) {
       setError(requestError instanceof ApiError ? requestError.message : '退出失败，请稍后重试。')
     } finally {
@@ -238,6 +247,18 @@ export function AuthPanel({ portal }: AuthPanelProps) {
 
   async function showRegistration() {
     changeMode('register')
+  }
+
+  useEffect(() => {
+    if (mode !== 'register' || user !== null) return
+    void loadRegistrationClasses()
+  }, [mode, user])
+
+  useEffect(() => {
+    if (user === null && !path) navigate(pageUrl(portal, 'login'), true)
+  }, [user, path, portal])
+
+  async function loadRegistrationClasses() {
     if (registrationClasses !== null || registrationClassesLoading) return
     setRegistrationClassesLoading(true)
     try {
@@ -291,7 +312,7 @@ export function AuthPanel({ portal }: AuthPanelProps) {
           </button>
           {error && <p className="form-error">{error}</p>}
         </section>
-        {user.roles.some((role) => role === 'teacher' || role === 'administrator') ? (
+        {portal === 'teacher' ? (
           <TeacherWorkspace isAdministrator={user.roles.includes('administrator')} />
         ) : (
           <StudentAssignments />
