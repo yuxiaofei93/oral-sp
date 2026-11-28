@@ -88,7 +88,7 @@ npm --prefix apps/web run dev:teacher
 - API 就绪检查：`http://localhost:5173/oral-sp/api/health/ready/`
 - 获取 CSRF Token：`http://localhost:5173/oral-sp/api/auth/csrf/`
 
-学生端与教师端分别使用 `/oral-sp/student/` 和 `/oral-sp/teacher/` 子目录入口。教师和管理员从教师入口登录后可进入病例库、班级管理、问诊任务三个工作区。自助注册仅在学生入口开放，学生必须选择一个当前有效的班级，注册成功后会自动加入该班；教师和管理员由 Django Admin 授权。入口隔离只负责交互引导，后端 API 仍会独立校验每个账号的角色权限。
+学生端与教师端分别使用 `/oral-sp/student/` 和 `/oral-sp/teacher/` 子目录入口。教师和管理员在教师入口的下拉框选择已授权账号、输入密码后，可进入病例库、班级管理、问诊任务三个工作区。自助注册仅在学生入口开放，学生必须选择一个当前有效的班级，注册成功后会自动加入该班；教师和管理员由 Django Admin 授权。入口隔离只负责交互引导，后端 API 仍会独立校验每个账号的角色权限。
 
 运行全部测试和本地构建：
 

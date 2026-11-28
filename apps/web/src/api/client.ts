@@ -1,5 +1,7 @@
 export type UserRole = 'student' | 'teacher' | 'administrator'
 
+export type TeacherLoginAccount = { id: string; display_name: string }
+
 export type CurrentUser = {
   id: string
   email: string
@@ -673,6 +675,17 @@ export async function listRegistrationClasses(): Promise<RegistrationClass[]> {
     credentials: 'same-origin',
   })
   return parseResponse<RegistrationClass[]>(response)
+}
+
+export async function listTeacherLoginAccounts(): Promise<TeacherLoginAccount[]> {
+  const response = await fetch('/oral-sp/api/auth/teacher-accounts/', {
+    credentials: 'same-origin', cache: 'no-store',
+  })
+  return parseResponse<TeacherLoginAccount[]>(response)
+}
+
+export function signInTeacher(payload: { account_id: string; password: string }): Promise<CurrentUser> {
+  return mutate<CurrentUser>('POST', '/api/auth/teacher-login/', payload)
 }
 
 export function signIn(payload: AuthPayload): Promise<CurrentUser> {

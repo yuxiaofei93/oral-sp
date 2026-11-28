@@ -20,7 +20,7 @@ describe('AuthPanel', () => {
       }
       return Promise.resolve(new Response('{"detail":"not authenticated"}', { status: 403 }))
     })
-    render(<AuthPanel portal="teacher" />)
+    render(<AuthPanel portal="student" />)
     await screen.findByRole('button', { name: '登录' })
     const password = screen.getByLabelText('密码')
     expect(password).not.toHaveAttribute('minlength')
@@ -32,6 +32,48 @@ describe('AuthPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: '忘记密码' }))
     expect(screen.getByLabelText('新密码')).toHaveAttribute('minlength', '8')
     expect(screen.getByLabelText('确认密码')).toHaveAttribute('minlength', '8')
+  })
+
+  it('loads teacher choices and submits the selected account with its password', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input)
+      if (url.endsWith('/teacher-accounts/')) return Promise.resolve(new Response(JSON.stringify([{ id: 'teacher-1', display_name: '测试教师' }])))
+      if (url.endsWith('/csrf/')) return Promise.resolve(new Response('{"csrf_token":"test-csrf"}'))
+      if (url.endsWith('/teacher-login/')) {
+        expect(JSON.parse(String(init?.body))).toEqual({ account_id: 'teacher-1', password: '123456' })
+        return Promise.resolve(new Response('{"detail":"账号不可用或密码错误。"}', { status: 400 }))
+      }
+      return Promise.resolve(new Response('{"detail":"not authenticated"}', { status: 403 }))
+    })
+    render(<AuthPanel portal="teacher" />)
+    await screen.findByRole('option', { name: '测试教师' })
+    expect(screen.queryByLabelText('邮箱')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '登录' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('登录账号'), { target: { value: 'teacher-1' } })
+    fireEvent.change(screen.getByLabelText('密码'), { target: { value: '123456' } })
+    expect(screen.getByRole('button', { name: '登录' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: '登录' }))
+    await screen.findByText('账号不可用或密码错误。')
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/teacher-login/'))).toBe(true)
+  })
+
+  it('blocks teacher login when choices fail to load and allows retrying', async () => {
+    let listRequests = 0
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      if (String(input).endsWith('/teacher-accounts/')) {
+        listRequests += 1
+        return listRequests === 1 ? Promise.reject(new Error('offline')) : Promise.resolve(new Response('[]'))
+      }
+      return Promise.resolve(new Response('{"detail":"not authenticated"}', { status: 403 }))
+    })
+    render(<AuthPanel portal="teacher" />)
+    await screen.findByText('账号列表加载失败，请重试。')
+    expect(screen.getByRole('button', { name: '登录' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '重新加载账号' }))
+    await waitFor(() => expect(listRequests).toBe(2))
+    await screen.findByRole('option', { name: '暂无可用账号，请联系管理员' })
+    expect(screen.queryByText('账号列表加载失败，请重试。')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '登录' })).toBeDisabled()
   })
 
   it('requests an email code and registers a student with CSRF protection', async () => {
@@ -242,7 +284,7 @@ describe('AuthPanel', () => {
 
     expect(await screen.findByText('密码已重置，请使用新密码登录。')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '登录' })).toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledTimes(5)
+    expect(fetchMock.mock.calls.filter(([url]) => !String(url).endsWith('/teacher-accounts/'))).toHaveLength(5)
   })
 
   it('keeps the login email but clears the password when opening password reset', async () => {
@@ -254,7 +296,7 @@ describe('AuthPanel', () => {
       return Promise.reject(new Error(`unexpected request: ${url}`))
     })
 
-    render(<AuthPanel portal="teacher" />)
+    render(<AuthPanel portal="student" />)
     await waitFor(() => screen.getByRole('button', { name: '登录' }))
 
     fireEvent.change(screen.getByLabelText('邮箱'), { target: { value: 'teacher@example.com' } })

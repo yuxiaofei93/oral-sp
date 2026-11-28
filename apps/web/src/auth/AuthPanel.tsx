@@ -3,6 +3,9 @@ import { FormEvent, useEffect, useId, useRef, useState } from 'react'
 import {
   ApiError,
   CurrentUser,
+  TeacherLoginAccount,
+  listTeacherLoginAccounts,
+  signInTeacher,
   RegistrationClass,
   getCurrentUser,
   listRegistrationClasses,
@@ -102,6 +105,26 @@ export function AuthPanel({ portal }: AuthPanelProps) {
   }, [path, portal])
   const [user, setUser] = useState<CurrentUser | null>()
   const [email, setEmail] = useState('')
+  const [teacherAccountId, setTeacherAccountId] = useState('')
+  const [teacherAccounts, setTeacherAccounts] = useState<TeacherLoginAccount[] | null>(null)
+  const [teacherAccountsError, setTeacherAccountsError] = useState('')
+  const [accountListAttempt, setAccountListAttempt] = useState(0)
+
+  useEffect(() => {
+    if (portal !== 'teacher' || mode !== 'login' || user !== null) return
+    let cancelled = false
+    setTeacherAccounts(null)
+    setTeacherAccountsError('')
+    listTeacherLoginAccounts().then((accounts) => {
+      if (!cancelled) {
+        setTeacherAccounts(accounts)
+        setTeacherAccountId((current) => accounts.some((item) => item.id === current) ? current : '')
+      }
+    }).catch(() => {
+      if (!cancelled) { setTeacherAccounts([]); setTeacherAccountsError('账号列表加载失败，请重试。') }
+    })
+    return () => { cancelled = true }
+  }, [portal, mode, user, accountListAttempt])
   const [submitting, setSubmitting] = useState(false)
   const [codeSending, setCodeSending] = useState(false)
   const [codeResendSeconds, setCodeResendSeconds] = useState(0)
@@ -155,6 +178,11 @@ export function AuthPanel({ portal }: AuthPanelProps) {
     const displayName = String(data.get('display_name') ?? '')
     const classGroupId = String(data.get('class_group_id') ?? '')
 
+    if (portal === 'teacher' && mode === 'login' && !teacherAccounts?.some((account) => account.id === teacherAccountId)) {
+      setError('请选择可用的登录账号。')
+      setSubmitting(false)
+      return
+    }
     if (mode !== 'login' && password !== passwordConfirmation) {
       setError('两次输入的密码不一致。')
       setSubmitting(false)
@@ -185,7 +213,9 @@ export function AuthPanel({ portal }: AuthPanelProps) {
             display_name: displayName,
             class_group_id: classGroupId,
           })
-        : await signIn({ email, password })
+        : portal === 'teacher'
+          ? await signInTeacher({ account_id: teacherAccountId, password })
+          : await signIn({ email, password })
       setUser(nextUser)
     } catch (requestError: unknown) {
       setError(requestError instanceof ApiError ? requestError.message : '请求失败，请稍后重试。')
@@ -353,7 +383,20 @@ export function AuthPanel({ portal }: AuthPanelProps) {
             </select>
           </label>
         )}
-        <label>
+        {portal === 'teacher' && mode === 'login' ? (
+          <>
+            <label>
+              登录账号
+              <select name="account_id" value={teacherAccountId} required
+                disabled={teacherAccounts === null || teacherAccounts.length === 0}
+                onChange={(event) => { setTeacherAccountId(event.target.value); setError('') }}>
+                <option value="">{teacherAccounts === null ? '正在加载账号…' : teacherAccounts.length === 0 ? '暂无可用账号，请联系管理员' : '请选择登录账号'}</option>
+                {teacherAccounts?.map((account) => <option key={account.id} value={account.id}>{account.display_name}</option>)}
+              </select>
+            </label>
+            {teacherAccountsError && <div><p className="form-error">{teacherAccountsError}</p><button className="text-button" type="button" onClick={() => setAccountListAttempt((attempt) => attempt + 1)}>重新加载账号</button></div>}
+          </>
+        ) : <label>
           邮箱
           <input
             name="email"
@@ -363,7 +406,7 @@ export function AuthPanel({ portal }: AuthPanelProps) {
             onChange={(event) => setEmail(event.target.value)}
             required
           />
-        </label>
+        </label>}
         {mode !== 'login' && (
           <label>
             邮箱验证码
@@ -409,7 +452,7 @@ export function AuthPanel({ portal }: AuthPanelProps) {
         <button
           className="button"
           type="submit"
-          disabled={submitting || (mode === 'register' && registrationClasses?.length === 0)}
+          disabled={submitting || (mode === 'register' && registrationClasses?.length === 0) || (portal === 'teacher' && mode === 'login' && (!teacherAccountId || !teacherAccounts?.length))}
         >
           {submitting
             ? '正在提交…'

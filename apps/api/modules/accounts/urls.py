@@ -10,6 +10,8 @@ from .views import (
     RegisterView,
     RegistrationClassListView,
     RegistrationVerificationCodeView,
+    TeacherAccountListView,
+    TeacherLoginView,
 )
 
 urlpatterns = [
@@ -31,6 +33,8 @@ urlpatterns = [
         RegistrationClassListView.as_view(),
         name="auth-registration-classes",
     ),
+    path("teacher-accounts/", TeacherAccountListView.as_view(), name="auth-teacher-accounts"),
+    path("teacher-login/", TeacherLoginView.as_view(), name="auth-teacher-login"),
     path("login/", LoginView.as_view(), name="auth-login"),
     path("logout/", LogoutView.as_view(), name="auth-logout"),
     path("me/", MeView.as_view(), name="auth-me"),

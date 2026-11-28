@@ -12,11 +12,13 @@ from modules.core.observability import current_request_id
 from modules.teaching.models import ClassGroup
 
 from .models import User, VerificationPurpose
+from .permissions import teacher_portal_users
 from .serializers import (
     LoginSerializer,
     PasswordResetSerializer,
     RegisterSerializer,
     RegistrationClassSerializer,
+    TeacherLoginSerializer,
     UserSerializer,
     VerificationCodeRequestSerializer,
 )
@@ -155,6 +157,47 @@ class LoginView(APIView):
         if user is None or not user.is_active:
             return Response(
                 {"detail": "邮箱或密码错误。"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        login(request, user)
+        return Response(UserSerializer(user).data)
+
+
+class TeacherAccountListView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        accounts = teacher_portal_users().order_by("display_name", "id")
+        response = Response(list(accounts.values("id", "display_name")))
+        response["Cache-Control"] = "no-store"
+        return response
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class TeacherLoginView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth"
+
+    def post(self, request):
+        serializer = TeacherLoginSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        account = teacher_portal_users().filter(pk=serializer.validated_data["account_id"]).first()
+        # Authenticate even an unknown selection to retain Django's password timing mitigation.
+        user = authenticate(
+            request,
+            email=account.email if account else "",
+            password=serializer.validated_data["password"],
+        )
+        if (
+            user is None
+            or account is None
+            or not teacher_portal_users().filter(pk=user.pk).exists()
+        ):
+            return Response(
+                {"detail": "账号不可用或密码错误。"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         login(request, user)

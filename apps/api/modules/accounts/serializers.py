@@ -93,6 +93,11 @@ class RegistrationClassSerializer(serializers.ModelSerializer):
         fields = ["id", "code", "name", "teacher_name"]
 
 
+class TeacherLoginSerializer(serializers.Serializer):
+    account_id = serializers.UUIDField()
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+
 class LoginSerializer(serializers.Serializer):
     email = NormalizedEmailField(max_length=254)
     password = serializers.CharField(write_only=True, trim_whitespace=False)
