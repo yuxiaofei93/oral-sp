@@ -101,6 +101,8 @@ make web-build
 
 生产环境由 `./deploy/build-frontends.sh` 生成两个前端，分别部署到 `https://wishine.top/oral-sp/student/` 与 `https://wishine.top/oral-sp/teacher/`。各功能使用独立 URL，支持刷新和浏览器前进后退。对外接口统一为 `/oral-sp/api/`，反向代理至 Django `/api/`；两端共享登录会话，使用本项目专属 Cookie。首次迁移需更新 Nginx 路径片段和后端允许域名，详见 [部署与页面路径](docs/portal-deployment.md)。
 
+开发测试阶段可使用手动初始化的固定教师、学生账号，账号清单及命令见 [固定测试账号](docs/test-accounts.md)。
+
 ## 最小教学流程
 
 1. 管理员在 Django Admin 中创建教师账号或添加教师角色；MVP 暂不开放教师自助注册。

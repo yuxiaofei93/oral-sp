@@ -57,7 +57,7 @@ function PasswordField({ label, name, autoComplete }: PasswordFieldProps) {
           name={name}
           type={isVisible ? 'text' : 'password'}
           autoComplete={autoComplete}
-          minLength={8}
+          minLength={autoComplete === 'new-password' ? 8 : undefined}
           required
         />
         <button
