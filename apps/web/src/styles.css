@@ -678,6 +678,14 @@ h1 {
   scrollbar-width: thin;
 }
 
+.conversation__time {
+  justify-self: center;
+  padding-block: 2px;
+  color: var(--clinical-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 .message {
   width: min(82%, 620px);
   padding: 13px 16px 14px;
@@ -699,6 +707,68 @@ h1 {
 
 .message--student span {
   color: #d6e3f0;
+}
+
+.consultation-panel .message {
+  position: relative;
+  width: fit-content;
+  min-width: 0;
+  max-width: min(calc(100% - 44px), 620px);
+  margin-inline-start: 44px;
+}
+
+.consultation-panel .message--student {
+  margin-inline: 0 44px;
+}
+
+.message .message__avatar {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: -44px;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--clinical-action);
+  background: #e4ecf4;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.message--student .message__avatar {
+  inset-inline: auto -44px;
+  color: var(--clinical-surface);
+  background: var(--clinical-action);
+}
+
+.message__meta {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-start: 0;
+  width: max-content;
+  padding: 3px 7px;
+  border: 1px solid var(--clinical-border);
+  border-radius: 5px;
+  color: var(--clinical-ink);
+  background: var(--clinical-surface);
+  font-size: 12px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.message:hover > .message__meta,
+.message:focus-within > .message__meta {
+  opacity: 1;
+}
+
+.message__meta time {
+  font-variant-numeric: tabular-nums;
+}
+
+.message--student .message__meta {
+  inset-inline: auto 0;
 }
 
 .message--system {
@@ -728,6 +798,12 @@ h1 {
   font-size: 14px;
   line-height: 1.65;
   white-space: pre-wrap;
+}
+
+.consultation-panel .message p {
+  margin-top: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
 }
 
 .message small {
@@ -1049,17 +1125,19 @@ h1 {
 
 .question-form > div {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
 }
 
 .question-form input {
   width: 100%;
+  min-width: 0;
   height: 46px;
   border: 1px solid #cad2da;
   border-radius: 11px;
   padding: 0 14px;
   color: var(--clinical-ink);
+  font-size: 16px;
   background: #f9fafb;
   outline: none;
 }
@@ -1072,8 +1150,8 @@ h1 {
 
 .question-form > small {
   padding-left: 2px;
-  color: #808a95;
-  font-size: 11px;
+  color: var(--clinical-muted);
+  font-size: 13px;
 }
 
 .question-form__submit {
@@ -1082,6 +1160,11 @@ h1 {
   gap: 7px;
   min-width: 92px;
   justify-content: center;
+  font-size: 15px;
+}
+
+.question-form__submit:disabled:not([aria-busy="true"]) {
+  cursor: default;
 }
 
 .question-form__submit svg,
@@ -1288,7 +1371,7 @@ h1 {
 }
 
 .question-form input::placeholder {
-  color: #8f99a4;
+  color: var(--clinical-muted);
 }
 
 .case-record-section--identity dl {

@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 
 import {
   ApiError,
@@ -25,6 +25,17 @@ const attemptNames = {
   expired: '已超时',
 }
 const AUTO_SAVE_DELAY_MS = 500
+const MESSAGE_TIME_GAP_MS = 5 * 60 * 1000
+const conversationClock = new Intl.DateTimeFormat('zh-CN', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+const messageDateTime = new Intl.DateTimeFormat('zh-CN', {
+  dateStyle: 'medium',
+  timeStyle: 'medium',
+  hourCycle: 'h23',
+})
 const editableFieldNames: Array<[keyof CaseDraft, string]> = [
   ['chiefComplaint', '主诉'],
   ['presentIllness', '现病史'],
@@ -55,6 +66,30 @@ function formatTime(seconds: number) {
 
 function requestId() {
   return `question_${globalThis.crypto.randomUUID().replaceAll('-', '')}`
+}
+
+function MessageTime({ timestamp }: { timestamp: string }) {
+  const date = new Date(timestamp)
+  if (Number.isNaN(date.getTime())) return <span>时间未记录</span>
+  const fullTime = messageDateTime.format(date)
+  return <time dateTime={timestamp}>{fullTime}</time>
+}
+
+function ConversationTime({ timestamp, previous }: { timestamp: string; previous?: string }) {
+  const date = new Date(timestamp)
+  if (Number.isNaN(date.getTime())) return null
+  const gap = date.getTime() - Date.parse(previous ?? '')
+  if (Number.isFinite(gap) && gap < MESSAGE_TIME_GAP_MS) return null
+  return <div className="conversation__time">{conversationClock.format(date)}</div>
+}
+
+function MessageAvatar({ role, patientName }: { role: 'patient' | 'student' | 'system'; patientName: string }) {
+  const label = role === 'patient' ? patientName : role === 'student' ? '我' : '体格检查'
+  return (
+    <span className="message__avatar" role="img" aria-label={label} title={label}>
+      {role === 'system' ? '检' : role === 'student' ? '我' : Array.from(patientName)[0]}
+    </span>
+  )
 }
 
 function fromApiCaseDraft(source?: Partial<StudentCaseDraft> | null): CaseDraft {
@@ -104,7 +139,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
   const [session, setSession] = useState(initialSession)
   const [remaining, setRemaining] = useState(initialSession.remaining_seconds)
   const [question, setQuestion] = useState('')
-  const [pendingQuestion, setPendingQuestion] = useState<{ content: string; id: string } | null>(null)
+  const [pendingQuestion, setPendingQuestion] = useState<{ content: string; id: string; sentAt: string } | null>(null)
   const [caseDraft, setCaseDraft] = useState<CaseDraft>(initialCaseDraft)
   const [draftRevision, setDraftRevision] = useState(0)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved')
@@ -251,9 +286,11 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
   async function handleQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const content = question.trim()
-    if (!content) return
+    if (!content || questionBusy) return
     const outgoing =
-      pendingQuestion?.content === content ? pendingQuestion : { content, id: requestId() }
+      pendingQuestion?.content === content
+        ? pendingQuestion
+        : { content, id: requestId(), sentAt: new Date().toISOString() }
     setPendingQuestion(outgoing)
     setQuestionBusy(true)
     setError('')
@@ -416,28 +453,43 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
             </div>
           </header>
 
-          <div className="conversation" aria-label="问诊记录" ref={conversationRef}>
-            <article className="message message--patient">
-              <span>{patientName} · 开场白</span>
+          <div className="conversation" role="log" aria-label="问诊记录" ref={conversationRef}>
+            <ConversationTime timestamp={session.started_at} />
+            <article className="message message--patient" tabIndex={0}>
+              <MessageAvatar role="patient" patientName={patientName} />
               <p>{session.opening_statement}</p>
+              <footer className="message__meta">
+                <MessageTime timestamp={session.started_at} />
+              </footer>
             </article>
-            {session.messages.map((message) => (
-              <article className={`message message--${message.role}`} key={message.id}>
-                <span>{message.role === 'student' ? '我' : message.role === 'system' ? '系统 · 体格检查' : patientName} · #{message.sequence}</span>
-                <p>{message.content}</p>
-                {message.kind === 'physical_exam_result' && availablePhysicalExam && (
-                  <button className="physical-exam-message-link" type="button" onClick={() => setPhysicalExamOpen(true)}>
-                    查看完整体格检查资料
-                  </button>
-                )}
-                {message.response_status === 'failed' && <small>回答生成失败，可安全重试</small>}
-              </article>
+            {session.messages.map((message, index) => (
+              <Fragment key={message.id}>
+                <ConversationTime timestamp={message.created_at} previous={session.messages[index - 1]?.created_at ?? session.started_at} />
+                <article className={`message message--${message.role}`} tabIndex={0}>
+                  <MessageAvatar role={message.role} patientName={patientName} />
+                  <p>{message.content}</p>
+                  {message.kind === 'physical_exam_result' && availablePhysicalExam && (
+                    <button className="physical-exam-message-link" type="button" onClick={() => setPhysicalExamOpen(true)}>
+                      查看完整体格检查资料
+                    </button>
+                  )}
+                  <footer className="message__meta">
+                    <MessageTime timestamp={message.created_at} />
+                  </footer>
+                  {message.response_status === 'failed' && <small>回答生成失败，可安全重试</small>}
+                </article>
+              </Fragment>
             ))}
             {pendingQuestion && (
               <>
-                <article className="message message--student message--pending">
-                  <span>我 · 发送中</span>
+                <ConversationTime timestamp={pendingQuestion.sentAt} previous={session.messages.at(-1)?.created_at ?? session.started_at} />
+                <article className="message message--student message--pending" tabIndex={0}>
+                  <MessageAvatar role="student" patientName={patientName} />
                   <p>{pendingQuestion.content}</p>
+                  <footer className="message__meta">
+                    <MessageTime timestamp={pendingQuestion.sentAt} />
+                  </footer>
+                  <small>{questionBusy ? '发送中' : '发送未确认，可重试'}</small>
                 </article>
                 {questionBusy && (
                   <div className="patient-thinking" role="status">
@@ -480,14 +532,15 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
                 <button
                   className="button question-form__submit"
                   type="submit"
-                  disabled={questionBusy}
+                  disabled={questionBusy || !question.trim()}
+                  aria-busy={questionBusy}
                   aria-label={awaitingEndConfirmation || awaitingPatientFollowUp ? '发送回复' : '发送问题'}
                 >
                   <span>{questionBusy ? '发送中' : '发送'}</span>
                   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 14-7-4.5 14-3-5.5L5 12Z" /><path d="m11.5 13.5 3-3" /></svg>
                 </button>
               </div>
-              <small>请一次询问一个清晰的问题，患者会根据病例信息作答。</small>
+              {!awaitingEndConfirmation && !awaitingPatientFollowUp && <small>每次提一个问题。</small>}
             </form>
           ) : null}
         </section>

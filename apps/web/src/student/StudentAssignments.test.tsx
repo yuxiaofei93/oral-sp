@@ -84,8 +84,8 @@ describe('StudentAssignments', () => {
             JSON.stringify({
               ...session,
               messages: [
-                { id: 'm1', sequence: 1, role: 'student', content: '有多久了？', response_status: 'completed' },
-                { id: 'm2', sequence: 2, role: 'patient', content: '差不多三年。', response_status: 'not_applicable' },
+                { id: 'm1', sequence: 1, role: 'student', content: '有多久了？', response_status: 'completed', created_at: '2026-08-04T01:00:04Z' },
+                { id: 'm2', sequence: 2, role: 'patient', content: '差不多三年。', response_status: 'not_applicable', created_at: '2026-08-04T01:00:05Z' },
               ],
             }),
             { status: 200 },
@@ -118,13 +118,18 @@ describe('StudentAssignments', () => {
     expect(within(basicInformation).getByText(/^\d{8}$/)).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: '诊断' })).not.toHaveAttribute('readonly')
 
-    const conversation = screen.getByLabelText('问诊记录')
+    const conversation = screen.getByRole('log', { name: '问诊记录' })
+    expect(within(conversation).getByRole('img', { name: '陈女士' })).toHaveTextContent('陈')
+    expect(within(conversation).getByRole('time')).toHaveAttribute('datetime', session.started_at)
+    expect(screen.getByRole('button', { name: '发送问题' })).toBeDisabled()
     Object.defineProperty(conversation, 'scrollHeight', { configurable: true, value: 500 })
     fireEvent.change(screen.getByLabelText('向患者提问'), { target: { value: '有多久了？' } })
     fireEvent.click(screen.getByRole('button', { name: '发送问题' }))
     questionInput.blur()
 
     const outgoingMessage = await screen.findByText('有多久了？')
+    expect(within(conversation).getByRole('img', { name: '我' })).toBeInTheDocument()
+    expect(within(conversation).getAllByRole('time')).toHaveLength(2)
     const thinking = screen.getByRole('status')
     expect(thinking).toHaveTextContent('患者正在思考')
     expect(outgoingMessage.compareDocumentPosition(thinking) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -145,6 +150,12 @@ describe('StudentAssignments', () => {
       )
     })
     await waitFor(() => expect(screen.getByText('差不多三年。')).toBeInTheDocument())
+    expect(within(conversation).getAllByRole('time').map((time) => time.getAttribute('datetime'))).toEqual([
+      session.started_at,
+      '2026-08-04T01:00:04Z',
+      '2026-08-04T01:00:05Z',
+    ])
+    expect(within(conversation).queryByText(/· #\d+/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '准备结束问诊' })).toBeEnabled()
     await waitFor(() => expect(questionInput).toHaveFocus())
     expect(fetchMock).toHaveBeenCalled()
