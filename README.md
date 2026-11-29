@@ -103,6 +103,10 @@ make web-build
 
 开发测试阶段可使用手动初始化的固定教师、学生账号，账号清单及命令见 [固定测试账号](docs/test-accounts.md)。
 
+运行 `./scripts/local-test-info.sh` 可查看本地入口和测试账号。脚本读取本地 `.env` 中的 `LOCAL_TEST_ADMIN_PASSWORD` 来显示测试管理员密码。
+
+安装依赖后，运行 `./scripts/redeploy-local-test.sh` 可应用数据库迁移，重启脚本管理的 API 和两个前端，并在就绪后打印登录信息。脚本复用数据库和现有账号，日志位于 `var/local-test/`。如果这些端口已由手动启动的服务占用，首次运行前请先停止那些服务。可在本地 `.env` 中通过 `LOCAL_TEST_PYTHON` 和 `LOCAL_TEST_NODE` 指定运行时。
+
 ## 最小教学流程
 
 1. 管理员在 Django Admin 中创建教师账号或添加教师角色；MVP 暂不开放教师自助注册。

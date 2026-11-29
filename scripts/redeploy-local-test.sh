@@ -1,0 +1,122 @@
+#!/bin/sh
+set -eu
+
+project_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$project_root"
+
+if [ ! -f .env ]; then
+    cp .env.example .env
+fi
+set -a
+. ./.env
+set +a
+
+python=${LOCAL_TEST_PYTHON:-"$project_root/.venv/bin/python"}
+node=${LOCAL_TEST_NODE:-node}
+if [ ! -x "$python" ] || ! command -v "$node" >/dev/null ||
+    [ ! -f apps/web/node_modules/vite/bin/vite.js ]; then
+    echo '请先按 README 的本地开发说明安装 Python 和前端依赖。' >&2
+    exit 1
+fi
+
+runtime_dir="$project_root/var/local-test"
+mkdir -p "$runtime_dir"
+if ! mkdir "$runtime_dir/redeploy.lock" 2>/dev/null; then
+    echo "已有重部署正在执行，请检查 $runtime_dir/redeploy.lock。" >&2
+    exit 1
+fi
+
+started_pids=
+cleanup() {
+    for pid in $started_pids; do
+        kill "$pid" 2>/dev/null || true
+    done
+    rmdir "$runtime_dir/redeploy.lock"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
+stop_service() {
+    name=$1 port=$2
+    pid_file="$runtime_dir/$name.pid"
+    if [ ! -f "$pid_file" ]; then
+        return
+    fi
+    read -r pid < "$pid_file"
+    if lsof -nP -a -p "$pid" -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
+        kill "$pid"
+    fi
+    rm -f "$pid_file"
+}
+
+wait_for_port_to_close() {
+    port=$1
+    attempts=0
+    while lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; do
+        if [ "$attempts" -ge 5 ]; then
+            echo "端口 $port 仍被占用，请先停止监听该端口的服务。" >&2
+            exit 1
+        fi
+        attempts=$((attempts + 1))
+        sleep 1
+    done
+}
+
+start_service() {
+    name=$1
+    shift
+    pid=$("$python" - "$runtime_dir/$name.log" "$@" <<'PY'
+import subprocess
+import sys
+
+with open(sys.argv[1], "w") as log:
+    service = subprocess.Popen(
+        sys.argv[2:],
+        stdin=subprocess.DEVNULL,
+        stdout=log,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
+print(service.pid)
+PY
+    )
+    started_pids="$started_pids $pid"
+    printf '%s\n' "$pid" > "$runtime_dir/$name.pid"
+}
+
+wait_for_http() {
+    name=$1 url=$2
+    read -r pid < "$runtime_dir/$name.pid"
+    attempts=0
+    until curl --noproxy '*' --fail --silent --max-time 2 --output /dev/null "$url"; do
+        if ! kill -0 "$pid" 2>/dev/null || [ "$attempts" -ge 20 ]; then
+            echo "$name 启动失败，请查看 $runtime_dir/$name.log。" >&2
+            exit 1
+        fi
+        attempts=$((attempts + 1))
+        sleep 1
+    done
+}
+
+"$python" apps/api/manage.py migrate --noinput
+
+stop_service student 5173
+stop_service teacher 5174
+stop_service api 8000
+for port in 8000 5173 5174; do
+    wait_for_port_to_close "$port"
+done
+
+start_service api "$python" apps/api/manage.py runserver 127.0.0.1:8000 --noreload
+start_service student "$node" apps/web/node_modules/vite/bin/vite.js apps/web --config apps/web/vite.config.ts --mode student --host 127.0.0.1 --port 5173 --strictPort
+start_service teacher "$node" apps/web/node_modules/vite/bin/vite.js apps/web --config apps/web/vite.config.ts --mode teacher --host 127.0.0.1 --port 5174 --strictPort
+
+wait_for_http api http://127.0.0.1:8000/api/health/ready/
+wait_for_http student http://127.0.0.1:5173/oral-sp/student/
+wait_for_http student http://127.0.0.1:5173/oral-sp/api/health/ready/
+wait_for_http teacher http://127.0.0.1:5174/oral-sp/teacher/
+wait_for_http teacher http://127.0.0.1:5174/oral-sp/api/health/ready/
+
+started_pids=
+printf '\n本地测试环境已就绪。日志目录 %s\n\n' "$runtime_dir"
+"$project_root/scripts/local-test-info.sh"
