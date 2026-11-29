@@ -75,6 +75,7 @@ describe('TeacherAssignments', () => {
 
     await waitFor(() => expect(screen.getByRole('heading', { name: '牙周问诊考试' })).toBeInTheDocument())
     expect(screen.getByRole('button', { name: '结束任务' })).toBeInTheDocument()
-    expect(screen.getAllByText('12', { selector: 'strong' })).toHaveLength(2)
+    expect(screen.getByRole('heading', { name: '作答进度 共 12 人' })).toBeInTheDocument()
+    expect(screen.getByText('未开始').parentElement).toHaveTextContent('未开始12')
   })
 })

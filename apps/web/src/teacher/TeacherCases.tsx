@@ -86,10 +86,7 @@ export function TeacherCases() {
   return (
     <section className="teacher-workspace" aria-labelledby="teacher-cases-title">
       <header className="workspace-header">
-        <div>
-          <p className="workspace-context">教学管理</p>
-          <h2 id="teacher-cases-title">病例库</h2>
-        </div>
+        <h2 id="teacher-cases-title">病例库</h2>
         <button className="button" type="button" disabled={loading} onClick={() => void handleCreate()}>
           <span aria-hidden="true">＋ </span>新建病例
         </button>

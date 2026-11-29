@@ -1697,11 +1697,41 @@ h1 {
 
 .assignment-form {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  border-radius: 12px;
 }
 
-.assignment-form > .button,
-.assignment-form > .section-help {
-  align-self: end;
+.assignment-form fieldset {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 0 0;
+  border: 0;
+}
+
+.assignment-form :is(input, select),
+.student-filters :is(input, select) {
+  min-width: 0;
+}
+
+.assignment-form legend {
+  padding: 0;
+  font-weight: 700;
+}
+
+.assignment-form__footer {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  grid-column: 1 / -1;
+  padding-top: 16px;
+  border-top: 1px solid var(--clinical-border);
+}
+
+.assignment-form__footer .section-help {
+  margin: 0;
 }
 
 .class-list,
@@ -1780,7 +1810,6 @@ h1 {
 .class-list > article > p,
 .exam-list__header span,
 .exam-list p,
-.exam-list__actions > span,
 .roster-card > div > p,
 .roster-list span {
   color: var(--clinical-muted);
@@ -2013,52 +2042,133 @@ h1 {
 }
 
 .exam-list__header,
+.exam-list__footer,
 .exam-list__actions {
   display: flex;
-  align-items: center;
+  gap: 12px;
+}
+
+.exam-list__header,
+.exam-list__footer {
   justify-content: space-between;
-  gap: 18px;
+}
+
+.exam-list__header {
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+}
+
+.exam-list__header h3 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.4;
 }
 
 .task-state {
-  padding: 7px 11px;
+  padding: 4px 9px;
   border-radius: 999px;
-  color: #126047 !important;
   background: #daf4e8;
+  color: #126047 !important;
+  font-weight: 650;
   white-space: nowrap;
 }
 
 .task-state--closed {
-  color: var(--clinical-muted) !important;
   background: #e7ebf0;
+  color: var(--clinical-muted) !important;
 }
 
-.progress-grid {
+.exam-list__progress {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 8px;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 8px;
+  background: var(--clinical-background);
 }
 
-.progress-grid div {
-  display: grid;
-  gap: 3px;
-  padding: 12px;
-  border-radius: 11px;
-  background: #edf1f6;
-  text-align: center;
+.exam-list__progress h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  margin: 0;
+  font-size: 14px;
 }
 
-.progress-grid strong {
-  font-size: 22px;
-}
-
-.progress-grid span {
+.exam-list__progress h4 span {
   color: var(--clinical-muted);
   font-size: 12px;
+  font-weight: 400;
+}
+
+.assignment-progress--submitted { --progress-color: #268568; }
+.assignment-progress--active { --progress-color: #477cab; }
+.assignment-progress--not-started { --progress-color: #7d8d9f; }
+.assignment-progress--expired { --progress-color: #ad6b38; }
+
+.assignment-progress-bar {
+  display: flex;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--clinical-border);
+}
+
+.assignment-progress-bar span {
+  flex-basis: 0;
+  background: var(--progress-color);
+}
+
+.assignment-progress-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.assignment-progress-legend div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.assignment-progress-legend div::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--progress-color);
+  content: '';
+}
+
+.assignment-progress-legend dt,
+.exam-list__footer time {
+  color: var(--clinical-muted);
+}
+
+.assignment-progress-legend dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.exam-list__footer {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.exam-list__footer time {
+  font-size: 13px;
 }
 
 .exam-list__actions {
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.exam-list__actions .button {
+  min-height: 36px;
+  font-size: 13px;
 }
 
 .response-record {
@@ -2662,13 +2772,6 @@ h1 {
   background: #fff1d8;
 }
 
-.assignment-form {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  padding: 16px;
-}
-
-.progress-grid { gap: 8px; }
-.progress-grid div { padding: 10px 12px; }
 .case-editor__layout { grid-template-columns: 170px minmax(0, 1fr); gap: 16px; }
 .editor-card { padding: 20px; border-radius: var(--clinical-radius); }
 .workbench-layout { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; }
@@ -2681,6 +2784,7 @@ h1 {
   .teacher-area { grid-template-columns: 104px minmax(0, 1fr); }
   .teacher-workspace, .student-workspace, .case-editor { padding: 14px 12px; }
   .assignment-form, .case-editor__layout, .workbench-layout { grid-template-columns: minmax(0, 1fr); }
+  .student-filters, .student-detail__facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .editor-steps { position: static; }
 }
 
@@ -2739,6 +2843,11 @@ h1 {
   .shell:has(.authenticated-area) {
     width: calc(100% - 2 * clamp(20px, 2vw, 40px));
   }
+
+  .shell:has(.teacher-area) {
+    width: min(90rem, calc(100% - 2 * clamp(20px, 2vw, 40px)));
+    grid-template-rows: auto 1fr;
+  }
 }
 
 .shell:has(.authenticated-area) .portal-header {
@@ -2783,9 +2892,9 @@ h1 {
 }
 
 .teacher-area {
-  grid-template-columns: 144px minmax(0, 1fr);
+  grid-template-columns: clamp(9rem, 12vw, 11.5rem) minmax(0, 1fr);
   overflow: clip;
-  min-height: 65vh;
+  min-height: 0;
 }
 
 .teacher-tabs {
@@ -2816,13 +2925,35 @@ h1 {
   stroke-width: 1.55;
 }
 
-.teacher-content > .teacher-workspace {
-  padding: 16px;
+.teacher-content > :is(.teacher-workspace, .case-editor) {
+  max-width: 65rem;
+  margin-inline: auto;
+  padding: clamp(16px, 2.5vw, 32px);
+  gap: 20px;
 }
 
-.workspace-header p.workspace-context {
-  margin: 0 0 3px;
-  font-size: 12px;
+.teacher-content :is(.workspace-header, .case-editor__header) {
+  min-height: 44px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--clinical-border);
+}
+
+.teacher-content :is(.workspace-header, .case-editor__header) h2 {
+  font-size: clamp(22px, 2vw, 28px);
+  overflow-wrap: anywhere;
+}
+
+.teacher-content :is(.class-list, .exam-list) > article,
+.teacher-content :is(.compact-form, .roster-card, .assignment-form, .student-filters, .student-table-wrap, .editor-card, .record-section, .standard-reference) {
+  border-radius: 12px;
+}
+
+.teacher-content .workspace-table tbody th {
+  min-width: 0;
+}
+
+.teacher-content .workspace-table tbody > tr > * {
+  padding-block: 12px;
 }
 
 .workspace-table thead th {
@@ -2850,9 +2981,26 @@ h1 {
   .auth-card.auth-card--account { max-width: 158px; padding-right: 8px; gap: 5px; }
   .auth-card--account h2 { font-size: 11px; }
   .auth-card--account .button { font-size: 11px; padding-inline: 5px; }
-  .teacher-area { grid-template-columns: 92px minmax(0, 1fr); }
-  .teacher-tabs { padding-inline: 4px; }
-  .teacher-tabs a { padding-inline: 5px; gap: 4px; font-size: 12px; }
+  .teacher-area { grid-template-columns: minmax(0, 1fr); }
+  .teacher-tabs {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    padding: 6px;
+    border-right: 0;
+    border-bottom: 1px solid var(--clinical-border);
+  }
+  .teacher-tabs a {
+    min-height: 44px;
+    flex-direction: column;
+    justify-content: center;
+    padding: 4px 2px;
+    gap: 4px;
+    font-size: 12px;
+    text-align: center;
+  }
   .teacher-tabs svg { flex-basis: 14px; width: 14px; height: 14px; }
-  .teacher-content > .teacher-workspace { padding: 12px 8px; }
+  .teacher-content > :is(.teacher-workspace, .case-editor) { padding: 16px 12px; }
+  .class-list__header, .class-list__header .class-list__actions, .class-list__identity { flex-wrap: wrap; }
+  .student-filters { grid-template-columns: minmax(0, 1fr); padding: 14px; }
+  .exam-list > article { padding: 14px; }
 }

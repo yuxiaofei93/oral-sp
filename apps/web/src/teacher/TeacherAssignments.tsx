@@ -130,64 +130,94 @@ export function TeacherAssignments() {
     <section className="teacher-workspace" aria-labelledby="teacher-assignments-title">
       <header className="workspace-header">
         <div>
-          <h2 id="teacher-assignments-title">问诊任务</h2>
+          <h2 id="teacher-assignments-title">{creating ? '发布问诊任务' : '问诊任务'}</h2>
         </div>
-        <button className="button" type="button" onClick={() => navigate(pageUrl('teacher', creating ? 'assignments' : 'assignments/new'))}>
+        <button className={creating ? 'button button--secondary' : 'button'} type="button" onClick={() => navigate(pageUrl('teacher', creating ? 'assignments' : 'assignments/new'))}>
           {creating ? '取消发布' : '发布新任务'}
         </button>
       </header>
 
       {creating && (
         <form className="assignment-form" onSubmit={handleCreate}>
-          <label>任务名称<input name="title" placeholder="牙周问诊练习（一）" required /></label>
-          <label>病例版本
-            <select name="case_version_id" required>
-              <option value="">请选择已发布病例</option>
-              {options.case_versions.map((item) => <option key={item.id} value={item.id}>{item.case_code} · {item.title} · v{item.version_number}</option>)}
-            </select>
-          </label>
-          <label>班级
-            <select name="class_group_id" required>
-              <option value="">请选择有学生的班级</option>
-              {availableClasses.map((item) => <option key={item.id} value={item.id}>{item.class_name}</option>)}
-            </select>
-          </label>
-          <label>整场限时（分钟）<input name="duration_minutes" type="number" min="1" max="240" defaultValue="20" required /></label>
-          <label>开放时间<input name="opens_at" type="datetime-local" defaultValue={defaultOpen} required /></label>
-          <label>最晚截止时间<input name="deadline_at" type="datetime-local" defaultValue={defaultDeadline} required /></label>
-          <button className="button" type="submit" disabled={loading || options.case_versions.length === 0 || availableClasses.length === 0}>确认发布任务</button>
-          {options.case_versions.length === 0 && <p className="section-help">请先在病例库完成至少一个病例版本发布。</p>}
-          {availableClasses.length === 0 && <p className="section-help">请先创建班级并添加至少一名已注册学生。</p>}
+          <fieldset>
+            <legend>任务信息</legend>
+            <label>任务名称<input name="title" placeholder="牙周问诊练习（一）" required /></label>
+            <label>病例版本
+              <select name="case_version_id" required>
+                <option value="">请选择已发布病例</option>
+                {options.case_versions.map((item) => <option key={item.id} value={item.id}>{item.case_code} · {item.title} · v{item.version_number}</option>)}
+              </select>
+            </label>
+            <label>班级
+              <select name="class_group_id" required>
+                <option value="">请选择有学生的班级</option>
+                {availableClasses.map((item) => <option key={item.id} value={item.id}>{item.class_name}</option>)}
+              </select>
+            </label>
+          </fieldset>
+          <fieldset>
+            <legend>时间安排</legend>
+            <label>整场限时（分钟）<input name="duration_minutes" type="number" min="1" max="240" defaultValue="20" required /></label>
+            <label>开放时间<input name="opens_at" type="datetime-local" defaultValue={defaultOpen} required /></label>
+            <label>最晚截止时间<input name="deadline_at" type="datetime-local" defaultValue={defaultDeadline} required /></label>
+          </fieldset>
+          <div className="assignment-form__footer">
+            <button className="button" type="submit" disabled={loading || options.case_versions.length === 0 || availableClasses.length === 0}>确认发布任务</button>
+            {options.case_versions.length === 0 && <p className="section-help">请先在病例库完成至少一个病例版本发布。</p>}
+            {availableClasses.length === 0 && <p className="section-help">请先创建班级并添加至少一名已注册学生。</p>}
+          </div>
         </form>
       )}
 
       {error && <p className="form-error">{error}</p>}
       {message && <p className="form-success">{message}</p>}
-      {loading && assignments.length === 0 && <p className="empty-state">正在加载问诊任务…</p>}
-      {!loading && assignments.length === 0 && <p className="empty-state">还没有问诊任务。</p>}
+      {!creating && assignments.length === 0 && !error && <p className="empty-state">{loading ? '正在加载问诊任务…' : '还没有问诊任务。'}</p>}
 
-      {!creating && <div className="exam-list">
-        {assignments.map((assignment) => (
-          <article key={assignment.id}>
-            <div className="exam-list__header">
-              <div><span>{assignment.class_name}</span><h3>{assignment.title}</h3><p>{assignment.case_title} · v{assignment.case_version_number} · {assignment.duration_minutes} 分钟</p></div>
-              <span className={`task-state task-state--${assignment.status}`}>{assignment.status === 'open' ? '进行中' : assignment.feedback_released_at ? '已发布反馈' : '已结束'}</span>
-            </div>
-            <div className="progress-grid">
-              <div><strong>{assignment.student_count}</strong><span>任务人数</span></div>
-              <div><strong>{assignment.not_started_count}</strong><span>未开始</span></div>
-              <div><strong>{assignment.active_count}</strong><span>作答中</span></div>
-              <div><strong>{assignment.submitted_count}</strong><span>已交卷</span></div>
-              <div><strong>{assignment.expired_count}</strong><span>已超时</span></div>
-            </div>
-            <div className="exam-list__actions">
-              <span>截止：{new Date(assignment.deadline_at).toLocaleString('zh-CN')}</span>
-              <PageLink className="button button--secondary button--link" href={pageUrl('teacher', `assignments/${assignment.id}/responses`)}>查看学生答卷</PageLink>
-              {assignment.status === 'open' && <button className="button button--secondary" type="button" disabled={loading} onClick={() => closeAssignment(assignment)}>结束任务</button>}
-              {assignment.status === 'closed' && !assignment.feedback_released_at && <button className="button" type="button" disabled={loading} onClick={() => releaseFeedback(assignment)}>发布反馈</button>}
-            </div>
-          </article>
-        ))}
+      {!creating && assignments.length > 0 && <div className="exam-list">
+        {assignments.map((assignment) => {
+          const progress = [
+            { key: 'submitted', label: '已交卷', count: assignment.submitted_count },
+            { key: 'active', label: '作答中', count: assignment.active_count },
+            { key: 'not-started', label: '未开始', count: assignment.not_started_count },
+            { key: 'expired', label: '已超时', count: assignment.expired_count },
+          ]
+          return (
+            <article key={assignment.id}>
+              <header className="exam-list__header">
+                <div>
+                  <h3>{assignment.title}</h3>
+                  <p>{assignment.class_name} · {assignment.case_title} v{assignment.case_version_number} · 限时 {assignment.duration_minutes} 分钟</p>
+                </div>
+                <span className={`task-state task-state--${assignment.status}`}>{assignment.status === 'open' ? '进行中' : assignment.feedback_released_at ? '已发布反馈' : '已结束'}</span>
+              </header>
+              <div className="exam-list__progress">
+                <h4>作答进度 <span>共 {assignment.student_count} 人</span></h4>
+                {assignment.student_count > 0 && (
+                  <div className="assignment-progress-bar" aria-hidden="true">
+                    {progress.filter(({ count }) => count > 0).map(({ key, count }) => (
+                      <span key={key} className={`assignment-progress--${key}`} style={{ flexGrow: count }} />
+                    ))}
+                  </div>
+                )}
+                <dl className="assignment-progress-legend">
+                  {progress.map(({ key, label, count }) => (
+                    <div key={key} className={`assignment-progress--${key}`}>
+                      <dt>{label}</dt><dd>{count}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+              <footer className="exam-list__footer">
+                <time dateTime={assignment.deadline_at}>截止于 {new Date(assignment.deadline_at).toLocaleString('zh-CN')}</time>
+                <div className="exam-list__actions">
+                  <PageLink className="button button--link" href={pageUrl('teacher', `assignments/${assignment.id}/responses`)}>查看学生答卷</PageLink>
+                  {assignment.status === 'open' && <button className="button button--secondary" type="button" disabled={loading} onClick={() => closeAssignment(assignment)}>结束任务</button>}
+                  {assignment.status === 'closed' && !assignment.feedback_released_at && <button className="button button--secondary" type="button" disabled={loading} onClick={() => releaseFeedback(assignment)}>发布反馈</button>}
+                </div>
+              </footer>
+            </article>
+          )
+        })}
       </div>}
     </section>
   )
