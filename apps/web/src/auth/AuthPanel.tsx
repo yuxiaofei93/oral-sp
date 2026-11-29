@@ -88,13 +88,6 @@ function canAccessPortal(user: CurrentUser, portal: Portal) {
     : user.roles.some((role) => role === 'teacher' || role === 'administrator')
 }
 
-function accountMeta(user: CurrentUser) {
-  const details = [user.email]
-  if (user.roles.includes('student')) details.push(...user.class_names)
-  details.push(user.roles.map((role) => roleNames[role]).join('、'))
-  return details.join(' · ')
-}
-
 export function AuthPanel({ portal }: AuthPanelProps) {
   const path = usePagePath(portal)
   const mode: Mode = path === 'register' && portal === 'student' ? 'register' : path === 'forgot-password' ? 'forgot_password' : 'login'
@@ -333,10 +326,7 @@ export function AuthPanel({ portal }: AuthPanelProps) {
     return (
       <div className="authenticated-area">
         <section className="auth-card auth-card--account" aria-labelledby="welcome-title">
-          <div>
-            <h2 id="welcome-title">你好，{user.display_name}</h2>
-            <p className="account-meta">{accountMeta(user)}</p>
-          </div>
+          <h2 id="welcome-title">你好，{user.display_name}</h2>
           <button className="button button--secondary" onClick={handleLogout} disabled={submitting}>
             退出登录
           </button>

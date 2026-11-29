@@ -105,10 +105,6 @@ h1 {
   width: 100%;
 }
 
-.auth-card--account .account-meta {
-  margin-bottom: 0;
-}
-
 .auth-card--loading {
   color: var(--clinical-muted);
   text-align: center;
@@ -129,8 +125,7 @@ h1 {
   font-size: 25px;
 }
 
-.auth-card__hint,
-.account-meta {
+.auth-card__hint {
   margin: 0 0 22px;
   color: var(--clinical-muted);
   line-height: 1.6;
@@ -2503,11 +2498,6 @@ h1 {
   font-size: 14px;
 }
 
-.auth-card--account .account-meta {
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
 .auth-card--account .form-error {
   grid-column: 1 / -1;
 }
@@ -2775,10 +2765,6 @@ h1 {
   background: var(--clinical-brand);
 }
 
-.auth-card--account .account-meta {
-  color: #d6e3ef;
-}
-
 .auth-card--account .form-error {
   color: #ffe0d9;
 }
@@ -2862,7 +2848,7 @@ h1 {
   .portal-header { padding-inline: 9px; }
   .portal-header h1 { font-size: 14px; overflow-wrap: anywhere; }
   .auth-card.auth-card--account { max-width: 158px; padding-right: 8px; gap: 5px; }
-  .auth-card--account h2, .auth-card--account .account-meta { font-size: 11px; }
+  .auth-card--account h2 { font-size: 11px; }
   .auth-card--account .button { font-size: 11px; padding-inline: 5px; }
   .teacher-area { grid-template-columns: 92px minmax(0, 1fr); }
   .teacher-tabs { padding-inline: 4px; }

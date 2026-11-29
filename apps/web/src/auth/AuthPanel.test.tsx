@@ -166,7 +166,7 @@ describe('AuthPanel', () => {
 
     await waitFor(() => expect(screen.getByRole('heading', { name: '你好，测试学生' })).toBeInTheDocument())
     expect(screen.queryByText('当前账号')).not.toBeInTheDocument()
-    expect(screen.getByText('student@example.com · A 班 · 学生')).toBeInTheDocument()
+    expect(screen.queryByText(/student@example\.com/)).not.toBeInTheDocument()
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(7))
   })
 
