@@ -55,7 +55,7 @@ export function ClassManagement() {
     const nextActive = !classGroup.is_active
     const confirmed = globalThis.confirm(nextActive
       ? `确定恢复班级“${classGroup.name}”吗？恢复后可用于学生注册、调班和发布新任务。`
-      : `确定删除班级“${classGroup.name}”吗？已有学员、任务和答卷会保留。`)
+      : `确定删除班级“${classGroup.name}”吗？已有学生、任务和答卷会保留。`)
     if (!confirmed) return
     setLoading(true)
     setError('')
@@ -112,7 +112,7 @@ export function ClassManagement() {
                     {classGroup.is_active ? '正常' : '已删除'}
                   </span>
                 </div>
-                <p>{classGroup.student_count} 名学员</p>
+                <p>{classGroup.student_count} 名学生</p>
               </div>
               <button
                 className={`text-button ${classGroup.is_active ? 'text-button--danger' : ''}`}

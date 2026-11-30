@@ -7,7 +7,7 @@ if [ -f "$project_root/.env" ]; then
 fi
 
 cat <<'EOF'
-学员端  http://127.0.0.1:5173/oral-sp/student/
+学生端  http://127.0.0.1:5173/oral-sp/student/
   登录邮箱  student1@oral-sp.test、student2@oral-sp.test、student3@oral-sp.test
   初始密码  123456
 

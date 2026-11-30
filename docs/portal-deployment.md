@@ -12,7 +12,7 @@
 | 病例库 / 编辑病例 | `/oral-sp/teacher/cases`、`cases/:caseId/edit` |
 | 问诊任务 / 发布任务 | `/oral-sp/teacher/assignments`、`assignments/new` |
 | 任务答卷 / 学生答卷 | `/oral-sp/teacher/assignments/:assignmentId/responses`、`responses/:sessionId` |
-| 学员列表 / 学员详情（管理员） | `/oral-sp/teacher/students`、`students/:studentId` |
+| 学生列表 / 学生详情（管理员） | `/oral-sp/teacher/students`、`students/:studentId` |
 | 班级 / 系统设置 | `/oral-sp/teacher/classes`、`settings` |
 | 学生登录 / 注册 / 找回密码 | `/oral-sp/student/login`、`register`、`forgot-password` |
 | 学生任务 / 问诊和记录 | `/oral-sp/student/assignments`、`sessions/:sessionId` |
