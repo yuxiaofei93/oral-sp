@@ -36,6 +36,11 @@ const messageDateTime = new Intl.DateTimeFormat('zh-CN', {
   timeStyle: 'medium',
   hourCycle: 'h23',
 })
+const assignmentDateTime = new Intl.DateTimeFormat('zh-CN', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  hourCycle: 'h23',
+})
 const editableFieldNames: Array<[keyof CaseDraft, string]> = [
   ['chiefComplaint', '主诉'],
   ['presentIllness', '现病史'],
@@ -877,8 +882,17 @@ export function StudentAssignments() {
       {loading && <p className="empty-state">正在加载任务…</p>}
       {!loading && assignments.length === 0 && <p className="empty-state">目前没有分配给你的任务。</p>}
       {assignments.length > 0 && <div className="workspace-table-wrap">
-        <table className="workspace-table" aria-labelledby="student-tasks-title">
-          <thead><tr><th scope="col">任务名称</th><th scope="col">限时</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
+        <table className="workspace-table student-assignment-table" aria-labelledby="student-tasks-title">
+          <thead>
+            <tr>
+              <th scope="col">任务名称</th>
+              <th scope="col">开放时间</th>
+              <th scope="col">最晚截止时间</th>
+              <th scope="col">限时</th>
+              <th scope="col">状态</th>
+              <th scope="col">操作</th>
+            </tr>
+          </thead>
           <tbody>
             {assignments.map((assignment) => {
               const notOpen = Date.parse(assignment.opens_at) > now
@@ -905,6 +919,8 @@ export function StudentAssignments() {
               return (
                 <tr key={assignment.id}>
                   <th scope="row">{assignment.title}</th>
+                  <td><time dateTime={assignment.opens_at}>{assignmentDateTime.format(new Date(assignment.opens_at))}</time></td>
+                  <td><time dateTime={assignment.deadline_at}>{assignmentDateTime.format(new Date(assignment.deadline_at))}</time></td>
                   <td>{assignment.duration_minutes} 分钟</td>
                   <td><span className={`workspace-status workspace-status--${assignment.attempt_status}`}>{statusText}</span></td>
                   <td>

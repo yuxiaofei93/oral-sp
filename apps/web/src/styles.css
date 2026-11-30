@@ -2748,6 +2748,10 @@ h1 {
   font-weight: 400;
 }
 
+.student-assignment-table tbody th {
+  width: 38%;
+}
+
 .workspace-status {
   display: inline-block;
   border-radius: 4px;
