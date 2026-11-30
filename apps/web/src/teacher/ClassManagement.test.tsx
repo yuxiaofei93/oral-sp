@@ -59,7 +59,7 @@ describe('ClassManagement', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: '创建班级' })).toBeEnabled())
     expect(screen.queryByRole('dialog', { name: '创建班级' })).not.toBeInTheDocument()
     expect(screen.queryByText('CLASS-INTERNAL-A')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '管理学生' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '管理学员' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: '创建班级' }))
     expect(await screen.findByRole('dialog', { name: '创建班级' })).toBeInTheDocument()
@@ -69,7 +69,7 @@ describe('ClassManagement', () => {
     fireEvent.click(screen.getByRole('button', { name: '确认创建' }))
 
     expect(await screen.findByRole('heading', { name: 'B 班' })).toBeInTheDocument()
-    expect(screen.getByText('班级已创建，学生注册时可以选择该班级。')).toBeInTheDocument()
+    expect(screen.getByText('班级已创建，学员注册时可以选择该班级。')).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: '创建班级' })).not.toBeInTheDocument()
   })
 

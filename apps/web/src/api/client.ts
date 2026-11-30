@@ -502,7 +502,7 @@ const validationFieldLabels: Record<string, string> = {
   code: '编码',
   category: '分类',
   name: '名称',
-  result_text: '向学生释放的结果',
+  result_text: '向学员释放的结果',
   teacher_interpretation: '教师标准解读',
   diagnosis_type: '诊断类型',
   aliases: '可接受同义词',
@@ -929,10 +929,6 @@ export async function getTeacherAssignmentStatistics(
     credentials: 'same-origin',
   })
   return parseResponse<AssignmentStatistics>(response)
-}
-
-export function teacherAssignmentCsvUrl(assignmentId: string): string {
-  return `/oral-sp/api/teacher/assignments/${assignmentId}/export.csv`
 }
 
 export async function getTeacherSessionRecord(sessionId: string): Promise<TeacherSessionRecord> {

@@ -99,7 +99,7 @@ describe('StudentAssignments', () => {
     render(<StudentAssignments />)
     expect(await screen.findByRole('heading', { name: '问诊任务' })).toBeInTheDocument()
     expect(screen.queryByText('STUDENT EXAMS')).not.toBeInTheDocument()
-    expect(screen.queryByText('每个任务仅有一次作答机会。开始后由服务端记录倒计时。')).not.toBeInTheDocument()
+    expect(screen.queryByText('每个任务仅有一次练习机会。开始后由服务端记录倒计时。')).not.toBeInTheDocument()
     expect(screen.getByText('20 分钟')).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: '开放时间' })).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: '最晚截止时间' })).toBeInTheDocument()
@@ -107,8 +107,8 @@ describe('StudentAssignments', () => {
     expect(within(taskRow).getByText(/2026年/)).toHaveAttribute('datetime', '2026-08-04T00:00:00Z')
     expect(within(taskRow).getByText(/2099年/)).toHaveAttribute('datetime', '2099-08-04T02:00:00Z')
     expect(screen.queryByText(/中级/)).not.toBeInTheDocument()
-    await waitFor(() => screen.getByRole('button', { name: '开始作答' }))
-    fireEvent.click(screen.getByRole('button', { name: '开始作答' }))
+    await waitFor(() => screen.getByRole('button', { name: '开始练习' }))
+    fireEvent.click(screen.getByRole('button', { name: '开始练习' }))
     await waitFor(() => screen.getByRole('heading', { name: '牙周问诊练习' }))
     const consultation = screen.getByRole('region', { name: '与陈女士问诊' })
     expect(consultation.querySelectorAll('.patient-portrait')).toHaveLength(2)
@@ -333,8 +333,8 @@ describe('StudentAssignments', () => {
     })
 
     render(<StudentAssignments />)
-    await waitFor(() => screen.getByRole('button', { name: '继续作答' }))
-    fireEvent.click(screen.getByRole('button', { name: '继续作答' }))
+    await waitFor(() => screen.getByRole('button', { name: '继续练习' }))
+    fireEvent.click(screen.getByRole('button', { name: '继续练习' }))
     await waitFor(() => screen.getByRole('heading', { name: '牙周问诊练习' }))
 
     fireEvent.click(screen.getByRole('button', { name: '准备结束问诊' }))
@@ -345,7 +345,7 @@ describe('StudentAssignments', () => {
     expect(await screen.findByText('好的，谢谢医生。')).toBeInTheDocument()
     expect(screen.queryByLabelText('回答是否结束问诊或继续问诊')).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: '提交病例并完成作答' }))
+    fireEvent.click(screen.getByRole('button', { name: '提交练习' }))
     const blankDialog = screen.getByRole('dialog', { name: '以下内容尚未填写' })
     expect(blankDialog).toHaveTextContent('主诉、现病史、既往史、家族史、诊断、处理、医嘱')
     fireEvent.click(within(blankDialog).getByRole('button', { name: '返回补充' }))
@@ -375,14 +375,14 @@ describe('StudentAssignments', () => {
     await waitFor(() => expect(patchRequests).toHaveLength(1))
     expect(patchRequests[0]).toEqual({ expected_revision: 0, case_draft: completedDraft })
     expect(screen.getByText('已保存')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '提交病例并完成作答' }))
+    fireEvent.click(screen.getByRole('button', { name: '提交练习' }))
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: '已完成交卷' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('heading', { name: '已提交' })).toBeInTheDocument())
     expect(completionRequests).toHaveLength(1)
     expect(screen.getByRole('textbox', { name: '主诉' })).toHaveAttribute('readonly')
     expect(screen.getByRole('textbox', { name: '诊断' })).toHaveAttribute('readonly')
     expect(screen.queryByLabelText('向患者提问')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '提交病例并完成作答' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '提交练习' })).not.toBeInTheDocument()
   })
 
   it('serializes in-flight draft changes and allows a failed save to retry', async () => {
@@ -422,7 +422,7 @@ describe('StudentAssignments', () => {
     })
 
     render(<StudentAssignments />)
-    fireEvent.click(await screen.findByRole('button', { name: '继续作答' }))
+    fireEvent.click(await screen.findByRole('button', { name: '继续练习' }))
     await waitFor(() => screen.getByRole('heading', { name: '牙周问诊练习' }))
     fireEvent.change(screen.getByRole('textbox', { name: '主诉' }), {
       target: { value: '牙龈疼痛约三年。' },
@@ -524,7 +524,7 @@ describe('StudentAssignments', () => {
     })
 
     render(<StudentAssignments />)
-    fireEvent.click(await screen.findByRole('button', { name: '开始作答' }))
+    fireEvent.click(await screen.findByRole('button', { name: '开始练习' }))
     await waitFor(() => screen.getByLabelText('向患者提问'))
     fireEvent.change(screen.getByLabelText('向患者提问'), {
       target: { value: '可以检查一下您的口腔吗？' },

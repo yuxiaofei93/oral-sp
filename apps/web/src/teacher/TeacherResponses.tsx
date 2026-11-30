@@ -3,23 +3,20 @@ import { type FormEvent, useEffect, useState } from 'react'
 
 import {
   ApiError,
-  AssignmentStatistics,
   TeacherAssignment,
   TeacherResponseRow,
   TeacherSessionRecord,
   getTeacherSessionRecord,
-  getTeacherAssignmentStatistics,
   listTeacherResponses,
   saveTeacherReview,
-  teacherAssignmentCsvUrl,
 } from '../api/client'
 import { ConsultationConversation } from '../ConsultationConversation'
 import { PhysicalExamDialog } from '../PhysicalExamDialog'
 
 const attemptNames = {
   not_started: '未开始',
-  active: '作答中',
-  completed: '已交卷',
+  active: '练习中',
+  completed: '已提交',
   expired: '已超时',
 }
 
@@ -65,13 +62,12 @@ export function TeacherResponses({
     getTeacherSessionRecord(sessionId).then((value) => {
       if (!cancelled) { setRecord(value); loadReviewDraft(value) }
     }).catch((error: unknown) => {
-      if (!cancelled) setError(error instanceof ApiError ? error.message : '学生答卷加载失败。')
+      if (!cancelled) setError(error instanceof ApiError ? error.message : '学员练习记录加载失败。')
     }).finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [sessionId])
 
   const [rows, setRows] = useState<TeacherResponseRow[]>([])
-  const [statistics, setStatistics] = useState<AssignmentStatistics | null>(null)
   const [record, setRecord] = useState<TeacherSessionRecord | null>(null)
   const [loading, setLoading] = useState(true)
   const [savingReview, setSavingReview] = useState(false)
@@ -82,16 +78,10 @@ export function TeacherResponses({
   const [physicalExamOpen, setPhysicalExamOpen] = useState(false)
 
   useEffect(() => {
-    Promise.all([
-      listTeacherResponses(assignment.id),
-      getTeacherAssignmentStatistics(assignment.id),
-    ])
-      .then(([nextRows, nextStatistics]) => {
-        setRows(nextRows)
-        setStatistics(nextStatistics)
-      })
+    listTeacherResponses(assignment.id)
+      .then(setRows)
       .catch((requestError: unknown) => {
-        setError(requestError instanceof ApiError ? requestError.message : '学生答卷列表加载失败。')
+        setError(requestError instanceof ApiError ? requestError.message : '学员练习记录列表加载失败。')
       })
       .finally(() => setLoading(false))
   }, [assignment.id])
@@ -130,14 +120,12 @@ export function TeacherResponses({
     setError('')
     try {
       await saveTeacherReview(record.id, { comment: teacherComment, scores })
-      const [nextRecord, nextRows, nextStatistics] = await Promise.all([
+      const [nextRecord, nextRows] = await Promise.all([
         getTeacherSessionRecord(record.id),
         listTeacherResponses(assignment.id),
-        getTeacherAssignmentStatistics(assignment.id),
       ])
       setRecord(nextRecord)
       setRows(nextRows)
-      setStatistics(nextStatistics)
       loadReviewDraft(nextRecord)
     } catch (requestError: unknown) {
       setError(requestError instanceof ApiError ? requestError.message : '教师复核保存失败。')
@@ -151,8 +139,8 @@ export function TeacherResponses({
       <section className="teacher-workspace response-record" aria-labelledby="student-record-title">
         <header className="workspace-header">
           <div>
-            <button className="text-button" type="button" onClick={() => navigate(pageUrl('teacher', `assignments/${assignment.id}/responses`))}>← 返回答卷列表</button>
-            <h2 id="student-record-title">{record.student_name}的答卷</h2>
+            <button className="text-button" type="button" onClick={() => navigate(pageUrl('teacher', `assignments/${assignment.id}/responses`))}>← 返回学员练习记录</button>
+            <h2 id="student-record-title">{record.student_name}的练习记录</h2>
             <p>{record.student_email} · {attemptNames[record.status]}</p>
           </div>
           {record.assessment && (
@@ -170,7 +158,7 @@ export function TeacherResponses({
           <h3>完整问诊记录</h3>
           <ConsultationConversation
             session={record}
-            studentLabel="学生"
+            studentLabel="学员"
             onOpenPhysicalExam={record.physical_exam_result ? () => setPhysicalExamOpen(true) : undefined}
           />
         </section>
@@ -239,7 +227,7 @@ export function TeacherResponses({
                     </article>
                   ))}
                 </div>
-                <textarea aria-labelledby="teacher-comment-heading" rows={4} value={teacherComment} onChange={(event) => setTeacherComment(event.target.value)} placeholder="反馈发布后学生可见" />
+                <textarea aria-labelledby="teacher-comment-heading" rows={4} value={teacherComment} onChange={(event) => setTeacherComment(event.target.value)} placeholder="反馈发布后学员可见" />
                 <button className="button" type="submit" disabled={savingReview}>{savingReview ? '保存中…' : '保存复核版本'}</button>
               </form>
             )}
@@ -260,45 +248,23 @@ export function TeacherResponses({
       <header className="workspace-header">
         <div>
           <button className="text-button" type="button" onClick={onClose}>← 返回问诊任务</button>
-          <h2 id="assignment-responses-title">{assignment.title}答卷</h2>
-          <p>{assignment.class_name} · {assignment.student_count} 人</p>
+          <h2 id="assignment-responses-title">{assignment.title} · 学员练习记录</h2>
         </div>
-        <a className="button button--secondary" href={teacherAssignmentCsvUrl(assignment.id)}>导出 CSV</a>
       </header>
       {error && <p className="form-error">{error}</p>}
-      {loading && rows.length === 0 && <p className="empty-state">正在加载学生答卷…</p>}
-      {statistics && (
-        <section className="assignment-statistics" aria-label="班级统计">
-          <div className="statistics-summary">
-            <article><strong>{statistics.summary.completion_rate}%</strong><span>完成率（{statistics.summary.completed_count}/{statistics.summary.student_count}）</span></article>
-            <article><strong>{statistics.summary.average_score_percentage === null ? '—' : `${statistics.summary.average_score_percentage}%`}</strong><span>平均得分率</span></article>
-            <article><strong>{statistics.summary.average_score ?? '—'}</strong><span>平均当前得分</span></article>
-            <article><strong>{elapsed(statistics.summary.average_duration_seconds)}</strong><span>平均用时</span></article>
-            <article><strong>{statistics.summary.assessed_count}</strong><span>已生成评分</span></article>
-          </div>
-          <div className="statistics-issues">
-            <article>
-              <h3>高频遗漏</h3>
-              {statistics.frequent_omissions.length === 0 ? <p>暂无遗漏数据</p> : statistics.frequent_omissions.map((item) => <p key={item.code}>{item.label}<span>{item.count} 人 · {item.rate}%</span></p>)}
-            </article>
-            <article>
-              <h3>常见错误</h3>
-              {statistics.common_errors.length === 0 ? <p>暂无错误数据</p> : statistics.common_errors.map((item) => <p key={item.code}>{item.label}<span>{item.count} 人 · {item.rate}%</span></p>)}
-            </article>
-          </div>
-        </section>
-      )}
+      {loading && rows.length === 0 && <p className="empty-state">正在加载学员练习记录…</p>}
       <div className="response-table-wrap">
         <table className="response-table">
-          <thead><tr><th>学生</th><th>状态</th><th>用时</th><th>当前得分</th><th /></tr></thead>
+          <thead><tr><th scope="col">学员姓名</th><th scope="col">学员邮箱</th><th>状态</th><th>用时</th><th>当前得分</th><th /></tr></thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.student_id}>
-                <td><strong>{row.display_name}</strong><small>{row.email}</small></td>
+                <td><strong>{row.display_name}</strong></td>
+                <td><small>{row.email}</small></td>
                 <td>{attemptNames[row.attempt_status]}</td>
                 <td>{elapsed(row.elapsed_seconds)}</td>
                 <td>{row.score ? `${row.score.final_score} / ${row.score.scored_maximum}` : '—'}</td>
-                <td><button className="text-button" type="button" disabled={!row.session_id || loading} onClick={() => row.session_id && navigate(pageUrl('teacher', `assignments/${assignment.id}/responses/${row.session_id}`))}>查看答卷</button></td>
+                <td><button className="text-button" type="button" disabled={!row.session_id || loading} onClick={() => row.session_id && navigate(pageUrl('teacher', `assignments/${assignment.id}/responses/${row.session_id}`))}>查看练习记录</button></td>
               </tr>
             ))}
           </tbody>

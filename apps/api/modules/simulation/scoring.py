@@ -239,19 +239,19 @@ def _physical_exam_evaluation(item, session) -> Evaluation:
             str(release.result_message_id),
         ]
         evidence_excerpt = (
-            f"学生：{release.trigger_message.content}\n"
+            f"学员：{release.trigger_message.content}\n"
             f"患者：{release.consent_message.content}\n"
             f"体格检查：{release.result_message.content}"
         )[:2000]
         score = max_score
         decision = ScoreDecision.ACHIEVED
-        reason = "学生在最终交卷前主动申请并完成了口腔体格检查。"
+        reason = "学员在提交练习前主动申请并完成了口腔体格检查。"
     else:
         message_ids = []
         evidence_excerpt = ""
         score = Decimal("0.00")
         decision = ScoreDecision.MISSED
-        reason = "学生未在最终交卷前主动申请口腔体格检查。"
+        reason = "学员未在提交练习前主动申请口腔体格检查。"
     return Evaluation(
         scoring_item=item,
         code=item.code,
@@ -316,7 +316,7 @@ def _feedback_lists(evaluations: list[Evaluation]):
             errors.append(
                 {
                     **entry,
-                    "reason": "学生提交内容未完整命中病例配置的可接受答案。",
+                    "reason": "学员提交内容未完整命中病例配置的可接受答案。",
                 }
             )
     return omissions, errors

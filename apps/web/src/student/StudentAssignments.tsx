@@ -22,10 +22,16 @@ import { PhysicalExamDialog } from '../PhysicalExamDialog'
 
 const attemptNames = {
   not_started: '未开始',
-  active: '作答中',
-  completed: '已交卷',
+  active: '练习中',
+  completed: '已提交',
   expired: '已超时',
 }
+function formatFeedbackReason(reason: string) {
+  return reason
+    .replace(/^学生(?=在|未在|提交内容)/, '学员')
+    .replace('最终交卷前', '提交练习前')
+}
+
 const AUTO_SAVE_DELAY_MS = 500
 const assignmentDateTime = new Intl.DateTimeFormat('zh-CN', {
   dateStyle: 'medium',
@@ -150,7 +156,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
 
   useEffect(() => {
     if (remaining !== 0 || session.status !== 'active') return
-    void refreshSession().catch(() => setError('无法同步交卷状态，请刷新页面。'))
+    void refreshSession().catch(() => setError('无法同步提交状态，请刷新页面。'))
   }, [remaining, session.status])
 
   useEffect(() => {
@@ -304,7 +310,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
       setRemaining(result.session.remaining_seconds)
       setSaveStatus('saved')
     } catch (requestError: unknown) {
-      setError(requestError instanceof ApiError ? requestError.message : '交卷失败，请稍后重试。')
+      setError(requestError instanceof ApiError ? requestError.message : '提交练习失败，请稍后重试。')
     } finally {
       setCompletionBusy(false)
     }
@@ -361,7 +367,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
     === 'patient_follow_up_question'
   const awaitingEndConfirmation = session.interview_status === 'awaiting_end_confirmation'
   const saveStatusText = session.status === 'completed'
-    ? '已交卷'
+    ? '已提交'
     : session.status === 'expired'
       ? '已超时'
       : saveStatus === 'dirty'
@@ -404,7 +410,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
             </svg>
           </span>
           <span>
-            <small>{session.status === 'active' ? '剩余时间' : '作答已结束'}</small>
+            <small>{session.status === 'active' ? '剩余时间' : '练习已结束'}</small>
             <strong>{formatTime(remaining)}</strong>
           </span>
         </div>
@@ -637,7 +643,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
                   </div>
                   {session.interview_status === 'ended' ? (
                     <button className="button" type="submit" disabled={completionBusy}>
-                      {completionBusy ? '正在交卷…' : '提交病例并完成作答'}
+                      {completionBusy ? '正在提交练习…' : '提交练习'}
                       {!completionBusy && <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></svg>}
                     </button>
                   ) : (
@@ -665,7 +671,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
 
       {session.status !== 'active' && (
         <section className="feedback-card">
-          <h3>{session.status === 'completed' ? '已完成交卷' : '本次作答已超时'}</h3>
+          <h3>{session.status === 'completed' ? '已提交' : '本次练习已超时'}</h3>
           {!feedback ? (
             <button className="button button--secondary" type="button" onClick={loadFeedback} disabled={feedbackBusy}>
               查看教师已发布反馈
@@ -690,14 +696,14 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
                   <article key={item.code}>
                     <div><strong>{item.label}</strong><span>{item.effective_score === null ? '待评价' : `${item.effective_score} / ${item.max_score}`}</span></div>
                     {item.adjustment_reason && <small>教师复核：{item.adjustment_reason}</small>}
-                    <p>{item.reason}</p>
-                    {item.evidence_excerpt && <small>证据：{item.evidence_excerpt}</small>}
+                    <p>{formatFeedbackReason(item.reason)}</p>
+                    {item.evidence_excerpt && <small>证据：{item.evidence_excerpt.replace(/^学生：/, '学员：')}</small>}
                     {item.standard_answer && <small>标准答案：{item.standard_answer}</small>}
                   </article>
                 ))}
               </div>
-              {feedback.omissions.length > 0 && <><h4>遗漏项</h4>{feedback.omissions.map((item) => <p key={item.code}>{item.label}：{item.reason}</p>)}</>}
-              {feedback.errors.length > 0 && <><h4>需关注的错误项</h4>{feedback.errors.map((item) => <p key={item.code}>{item.label}：{item.reason}</p>)}</>}
+              {feedback.omissions.length > 0 && <><h4>遗漏项</h4>{feedback.omissions.map((item) => <p key={item.code}>{item.label}：{formatFeedbackReason(item.reason)}</p>)}</>}
+              {feedback.errors.length > 0 && <><h4>需关注的错误项</h4>{feedback.errors.map((item) => <p key={item.code}>{item.label}：{formatFeedbackReason(item.reason)}</p>)}</>}
               <h4>标准诊断</h4>
               {feedback.standard_diagnoses.map((diagnosis) => <p key={`${diagnosis.type}-${diagnosis.name}`}>{diagnosis.name}</p>)}
               <h4>标准检查</h4>
@@ -710,10 +716,10 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
       {blankFields && (
         <div className="case-submit-dialog__backdrop">
           <section className="case-submit-dialog" role="dialog" aria-modal="true" aria-labelledby="blank-fields-title">
-            <span>确认交卷</span>
+            <span>确认提交练习</span>
             <h2 id="blank-fields-title">以下内容尚未填写</h2>
             <p>{blankFields.join('、')}</p>
-            <small>留空不会阻止交卷，但提交后将无法补充或修改。</small>
+            <small>留空不会影响练习提交，但提交后将无法补充或修改。</small>
             <div>
               <button className="button button--secondary" type="button" onClick={() => setBlankFields(null)}>
                 返回补充
@@ -859,9 +865,9 @@ export function StudentAssignments() {
                   ? '已截止'
                   : notOpen
                     ? '尚未开放'
-                    : '开始作答'
+                    : '开始练习'
                 : assignment.attempt_status === 'active'
-                  ? '继续作答'
+                  ? '继续练习'
                   : '查看记录'
               const canStartOrResume = assignment.attempt_status === 'active'
                 || (assignment.attempt_status === 'not_started' && !notStartedUnavailable)

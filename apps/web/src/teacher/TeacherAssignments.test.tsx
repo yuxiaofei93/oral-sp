@@ -62,7 +62,7 @@ describe('TeacherAssignments', () => {
     await waitFor(() => screen.getByRole('button', { name: '发布新任务' }))
     expect(screen.getByRole('heading', { name: '问诊任务' })).toBeInTheDocument()
     expect(screen.queryByText('EXAM ASSIGNMENTS')).not.toBeInTheDocument()
-    expect(screen.queryByText('选择已发布病例和有学生的班级，为整场问诊设置限时。')).not.toBeInTheDocument()
+    expect(screen.queryByText('选择已发布病例和有学员的班级，为整场问诊设置限时。')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '发布新任务' }))
     await waitFor(() => screen.getByRole('option', { name: /OM-001/ }))
     expect(screen.getByRole('option', { name: 'A 班' })).toBeInTheDocument()
@@ -75,7 +75,7 @@ describe('TeacherAssignments', () => {
 
     await waitFor(() => expect(screen.getByRole('heading', { name: '牙周问诊考试' })).toBeInTheDocument())
     expect(screen.getByRole('button', { name: '结束任务' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '作答进度 共 12 人' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '练习进度 共 12 人' })).toBeInTheDocument()
     expect(screen.getByText('未开始').parentElement).toHaveTextContent('未开始12')
     expect(screen.getByText(/^发布于 /)).toHaveAttribute('datetime', '2026-08-04T00:00:00Z')
     expect(screen.getByText(/^截止于 /)).toBeInTheDocument()

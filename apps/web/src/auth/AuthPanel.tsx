@@ -31,7 +31,7 @@ type CodeConfirmation = {
 const CODE_RESEND_SECONDS = 60
 
 const roleNames = {
-  student: '学生',
+  student: '学员',
   teacher: '教师',
   administrator: '管理员',
 }
@@ -95,7 +95,7 @@ export function AuthPanel({ portal }: AuthPanelProps) {
   const isAdministrator = user?.roles.includes('administrator') ?? false
   useEffect(() => {
     const page = path.split('/')[0]
-    const names: Record<string, string> = { login: '登录', register: '注册', 'forgot-password': '找回密码', cases: '病例库', assignments: '问诊任务', sessions: '问诊记录', students: '学生管理', classes: isAdministrator ? '班级管理' : '我的班级', settings: '系统设置' }
+    const names: Record<string, string> = { login: '登录', register: '注册', 'forgot-password': '找回密码', cases: '病例库', assignments: '问诊任务', sessions: '问诊记录', students: '学员管理', classes: isAdministrator ? '班级管理' : '我的班级', settings: '系统设置' }
     document.title = `${names[page] || '工作区'} · ${portal === 'teacher' ? '口腔问诊训练系统管理后台' : '口腔问诊训练系统'}`
   }, [path, portal, isAdministrator])
   const [email, setEmail] = useState('')
@@ -301,14 +301,14 @@ export function AuthPanel({ portal }: AuthPanelProps) {
 
   if (user) {
     if (!canAccessPortal(user, portal)) {
-      const expectedRole = portal === 'student' ? '学生' : '教师或管理员'
+      const expectedRole = portal === 'student' ? '学员' : '教师或管理员'
       const otherPortal = portalHome(portal === 'student' ? 'teacher' : 'student')
-      const otherPortalName = portal === 'student' ? '教师端' : '学生端'
+      const otherPortalName = portal === 'student' ? '教师端' : '学员端'
 
       return (
         <section className="auth-card auth-card--mismatch" aria-labelledby="role-mismatch-title">
           <p className="auth-card__hint">入口与账号角色不一致</p>
-          <h2 id="role-mismatch-title">当前账号无法进入{portal === 'student' ? '学生端' : '教师端'}</h2>
+          <h2 id="role-mismatch-title">当前账号无法进入{portal === 'student' ? '学员端' : '教师端'}</h2>
           <p className="account-meta">
             当前登录的是 {user.display_name}（{user.roles.map((role) => roleNames[role]).join('、')}），
             此入口仅供{expectedRole}使用。

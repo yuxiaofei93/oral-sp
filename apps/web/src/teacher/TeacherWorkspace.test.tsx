@@ -19,15 +19,15 @@ describe('TeacherWorkspace', () => {
     expect(within(navigation).getAllByRole('link').map((button) => button.textContent)).toEqual([
       '病例库',
       '问诊任务',
-      '学生管理',
+      '学员管理',
       '班级管理',
       '系统设置',
     ])
-    expect(screen.getByRole('link', { name: '学生管理' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '学员管理' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '问诊任务' })).toBeInTheDocument()
 
     rerender(<TeacherWorkspace />)
-    expect(screen.queryByRole('link', { name: '学生管理' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: '学员管理' })).not.toBeInTheDocument()
     expect(within(navigation).getAllByRole('link').map((button) => button.textContent)).toEqual([
       '病例库',
       '问诊任务',

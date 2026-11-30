@@ -500,7 +500,7 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
 
           <EditorCard id="physical-exam" title="口腔体格检查">
             <p className="section-help">
-              学生在问诊中主动申请检查后，系统会释放以下所见。文字所见是病例发布必填项。
+              学员在问诊中主动申请检查后，系统会释放以下所见。文字所见是病例发布必填项。
             </p>
             <div className="form-grid">
               <label className="form-grid__wide">
@@ -579,7 +579,7 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
           <EditorCard id="patient-follow-up" title="检查后患者提问">
             <div className="patient-follow-up-config">
               <p className="section-help">
-                该对话会在首次完成体格检查后触发，但与体格检查内容分别配置。AI 会读取完整会话，跳过医生已经说明的主题，并自然生成下一个追问或收尾；学生回答只保存为问诊记录，不做 AI 评分。
+                该对话会在首次完成体格检查后触发，但与体格检查内容分别配置。AI 会读取完整会话，跳过医生已经说明的主题，并自然生成下一个追问或收尾；学员回答只保存为问诊记录，不做 AI 评分。
               </p>
               <div className="form-grid">
                 <label>

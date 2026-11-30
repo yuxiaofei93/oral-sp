@@ -150,7 +150,7 @@ def create_teacher_review(
         assignment = CaseAssignment.objects.select_for_update().get(pk=session.assignment_id)
         locked = SimulationSession.objects.select_for_update().get(pk=session.pk)
         if locked.status == SessionStatus.ACTIVE:
-            raise TeacherReviewError("学生仍在作答，暂不能复核成绩。")
+            raise TeacherReviewError("学员仍在练习，暂不能复核成绩。")
         if assignment.feedback_released_at is not None:
             raise TeacherReviewFrozenError("反馈已发布，复核成绩已经冻结。")
 

@@ -337,7 +337,7 @@ describe('AuthPanel', () => {
     await waitFor(() => expect(screen.getByRole('heading', {
       name: '当前账号无法进入教师端',
     })).toBeInTheDocument())
-    expect(screen.getByRole('link', { name: '前往学生端' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '前往学员端' })).toHaveAttribute(
       'href',
       'http://localhost:5173/oral-sp/student/',
     )

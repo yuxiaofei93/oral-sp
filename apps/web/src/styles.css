@@ -2172,53 +2172,6 @@ h1 {
   background: var(--clinical-surface);
 }
 
-.assignment-statistics,
-.statistics-issues,
-.statistics-summary {
-  display: grid;
-  gap: 12px;
-}
-
-.statistics-summary {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-}
-
-.statistics-summary article,
-.statistics-issues > article {
-  display: grid;
-  gap: 7px;
-  padding: 16px;
-  border: 1px solid var(--clinical-border);
-  border-radius: 14px;
-  background: var(--clinical-surface);
-}
-
-.statistics-summary strong {
-  color: var(--clinical-action);
-  font-size: 24px;
-}
-
-.statistics-summary span,
-.statistics-issues p {
-  color: var(--clinical-muted);
-  font-size: 13px;
-}
-
-.statistics-issues {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.statistics-issues h3,
-.statistics-issues p {
-  margin: 0;
-}
-
-.statistics-issues p {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-}
-
 .response-table {
   width: 100%;
   border-collapse: collapse;
@@ -2242,9 +2195,8 @@ h1 {
   border-bottom: 0;
 }
 
-.response-table td:first-child {
-  display: grid;
-  gap: 3px;
+.response-table td:nth-child(-n + 2) {
+  white-space: nowrap;
 }
 
 .response-table td small {

@@ -72,7 +72,7 @@ class CaseAssignment(models.Model):
 
     def clean(self):
         if self.case_version_id and self.case_version.status != VersionStatus.PUBLISHED:
-            raise ValidationError("只能把已发布病例版本分配给学生。")
+            raise ValidationError("只能把已发布病例版本分配给学员。")
 
     def __str__(self) -> str:
         return self.title

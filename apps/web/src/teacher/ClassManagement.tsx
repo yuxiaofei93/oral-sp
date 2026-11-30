@@ -68,7 +68,7 @@ export function ClassManagement({ isAdministrator = false }: { isAdministrator?:
       })
       form.reset()
       setCreating(false)
-      setMessage('班级已创建，学生注册时可以选择该班级。')
+      setMessage('班级已创建，学员注册时可以选择该班级。')
       await loadData()
     } catch (requestError: unknown) {
       setError(requestError instanceof ApiError ? requestError.message : '班级创建失败。')
@@ -80,8 +80,8 @@ export function ClassManagement({ isAdministrator = false }: { isAdministrator?:
   async function handleClassStatus(classGroup: TeachingClass) {
     const nextActive = !classGroup.is_active
     const confirmed = globalThis.confirm(nextActive
-      ? `确定恢复班级“${classGroup.name}”吗？恢复后可用于学生注册、调班和发布新任务。`
-      : `确定删除班级“${classGroup.name}”吗？已有学生、任务和答卷会保留。`)
+      ? `确定恢复班级“${classGroup.name}”吗？恢复后可用于学员注册、调班和发布新任务。`
+      : `确定删除班级“${classGroup.name}”吗？已有学员、任务和练习记录会保留。`)
     if (!confirmed) return
     setLoading(true)
     setError('')
@@ -131,7 +131,7 @@ export function ClassManagement({ isAdministrator = false }: { isAdministrator?:
                     {classGroup.is_active ? '正常' : '已删除'}
                   </span>
                 </div>
-                <p>{classGroup.student_count} 名学生</p>
+                <p>{classGroup.student_count} 名学员</p>
               </div>
               {isAdministrator && (
                 <button

@@ -46,7 +46,7 @@ def set_class_group_active(*, class_group: ClassGroup, is_active: bool, user) ->
 
 def remove_student(*, membership: ClassMembership, user) -> None:
     if not can_manage_class(class_group=membership.class_group, user=user):
-        raise TeachingPermissionError("你没有该班级的学生名单管理权限。")
+        raise TeachingPermissionError("你没有该班级的学员名单管理权限。")
     membership.delete()
 
 
@@ -55,7 +55,7 @@ def set_student_class(*, student, target_class: ClassGroup, user) -> None:
     if not can_manage_class(class_group=target_class, user=user):
         raise TeachingPermissionError("你没有目标班级的管理权限。")
     if not target_class.is_active:
-        raise InvalidStudentTransferError("只能将学生转入有效班级。")
+        raise InvalidStudentTransferError("只能将学员转入有效班级。")
 
     memberships = ClassMembership.objects.select_for_update().filter(student=student)
     memberships.exclude(class_group=target_class).delete()
@@ -73,13 +73,13 @@ def transfer_student(
         "class_group",
     ).get(pk=membership.pk)
     if not can_manage_class(class_group=membership.class_group, user=user):
-        raise TeachingPermissionError("你没有该班级的学生名单管理权限。")
+        raise TeachingPermissionError("你没有该班级的学员名单管理权限。")
     if not can_manage_class(class_group=target_class, user=user):
         raise TeachingPermissionError("你没有目标班级的管理权限。")
     if membership.class_group_id == target_class.id:
         raise InvalidStudentTransferError("目标班级不能与当前班级相同。")
     if not target_class.is_active:
-        raise InvalidStudentTransferError("只能将学生转入有效班级。")
+        raise InvalidStudentTransferError("只能将学员转入有效班级。")
 
     existing_target_membership = ClassMembership.objects.filter(
         class_group=target_class,

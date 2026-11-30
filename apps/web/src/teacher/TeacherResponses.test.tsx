@@ -51,22 +51,6 @@ describe('TeacherResponses', () => {
           ),
         )
       }
-      if (url.endsWith('/assignment-1/statistics/')) {
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({
-              summary: {
-                student_count: 1, started_count: 1, completed_count: 1, expired_count: 0,
-                assessed_count: 1, completion_rate: 100, average_score: 8,
-                average_score_percentage: 88.89, average_duration_seconds: 600,
-              },
-              frequent_omissions: [{ code: 'fact:site', label: '疼痛部位', count: 1, rate: 100 }],
-              common_errors: [],
-            }),
-            { status: 200 },
-          ),
-        )
-      }
       if (url.endsWith('/assignment-1/responses/')) {
         return Promise.resolve(
           new Response(
@@ -156,7 +140,7 @@ describe('TeacherResponses', () => {
                     adjustment_reason: '',
                     max_score: 2,
                     decision: 'achieved',
-                    evidence_excerpt: '学生：疼了多久？\n患者：三年了。',
+                    evidence_excerpt: '学员：疼了多久？\n患者：三年了。',
                     standard_answer: '病程三年',
                     reason: '已覆盖事实点。',
                   },
@@ -175,13 +159,14 @@ describe('TeacherResponses', () => {
 
     render(<TeacherResponses assignment={assignment} onClose={vi.fn()} />)
     await waitFor(() => screen.getByText('学生甲'))
+    expect(screen.getByRole('columnheader', { name: '学员邮箱' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '← 返回问诊任务' })).toBeInTheDocument()
-    expect(screen.getByText('88.89%')).toBeInTheDocument()
-    expect(screen.getByText('疼痛部位')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '导出 CSV' })).toHaveAttribute('href', '/oral-sp/api/teacher/assignments/assignment-1/export.csv')
-    fireEvent.click(screen.getByRole('button', { name: '查看答卷' }))
+    expect(screen.queryByRole('region', { name: '班级统计' })).not.toBeInTheDocument()
+    expect(screen.getByText('8 / 8')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: '导出 CSV' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '查看练习记录' }))
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: '学生甲的答卷' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('heading', { name: '学生甲的练习记录' })).toBeInTheDocument())
     expect(screen.getByText('疼了多久？')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '病例记录' })).toBeInTheDocument()
     expect(screen.getByText('牙龈疼痛约三年。')).toBeInTheDocument()

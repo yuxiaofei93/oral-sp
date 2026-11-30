@@ -82,7 +82,7 @@ export function TeacherAssignments() {
   }
 
   async function closeAssignment(assignment: TeacherAssignment) {
-    if (!globalThis.confirm('结束任务后，仍在作答的学生会立即标记为超时。确定结束任务吗？')) return
+    if (!globalThis.confirm('结束任务后，仍在练习的学员会立即标记为超时。确定结束任务吗？')) return
     setLoading(true)
     setError('')
     try {
@@ -97,7 +97,7 @@ export function TeacherAssignments() {
   }
 
   async function releaseFeedback(assignment: TeacherAssignment) {
-    if (!globalThis.confirm('发布后学生将看到成绩、评语和标准答案，教师复核也会冻结。确定统一发布反馈吗？')) return
+    if (!globalThis.confirm('发布后学员将看到成绩、评语和标准答案，教师复核也会冻结。确定统一发布反馈吗？')) return
     setLoading(true)
     setError('')
     try {
@@ -150,7 +150,7 @@ export function TeacherAssignments() {
             </label>
             <label>班级
               <select name="class_group_id" required>
-                <option value="">请选择有学生的班级</option>
+                <option value="">请选择有学员的班级</option>
                 {availableClasses.map((item) => <option key={item.id} value={item.id}>{item.class_name}</option>)}
               </select>
             </label>
@@ -164,7 +164,7 @@ export function TeacherAssignments() {
           <div className="assignment-form__footer">
             <button className="button" type="submit" disabled={loading || options.case_versions.length === 0 || availableClasses.length === 0}>确认发布任务</button>
             {options.case_versions.length === 0 && <p className="section-help">请先在病例库完成至少一个病例版本发布。</p>}
-            {availableClasses.length === 0 && <p className="section-help">请先创建班级并添加至少一名已注册学生。</p>}
+            {availableClasses.length === 0 && <p className="section-help">请先创建班级并添加至少一名已注册学员。</p>}
           </div>
         </form>
       )}
@@ -176,8 +176,8 @@ export function TeacherAssignments() {
       {!creating && assignments.length > 0 && <div className="exam-list">
         {assignments.map((assignment) => {
           const progress = [
-            { key: 'submitted', label: '已交卷', count: assignment.submitted_count },
-            { key: 'active', label: '作答中', count: assignment.active_count },
+            { key: 'submitted', label: '已提交', count: assignment.submitted_count },
+            { key: 'active', label: '练习中', count: assignment.active_count },
             { key: 'not-started', label: '未开始', count: assignment.not_started_count },
             { key: 'expired', label: '已超时', count: assignment.expired_count },
           ]
@@ -191,7 +191,7 @@ export function TeacherAssignments() {
                 <span className={`task-state task-state--${assignment.status}`}>{assignment.status === 'open' ? '进行中' : assignment.feedback_released_at ? '已发布反馈' : '已结束'}</span>
               </header>
               <div className="exam-list__progress">
-                <h4>作答进度 <span>共 {assignment.student_count} 人</span></h4>
+                <h4>练习进度 <span>共 {assignment.student_count} 人</span></h4>
                 {assignment.student_count > 0 && (
                   <div className="assignment-progress-bar" aria-hidden="true">
                     {progress.filter(({ count }) => count > 0).map(({ key, count }) => (
@@ -213,7 +213,7 @@ export function TeacherAssignments() {
                   <time dateTime={assignment.deadline_at}>截止于 {new Date(assignment.deadline_at).toLocaleString('zh-CN')}</time>
                 </div>
                 <div className="exam-list__actions">
-                  <PageLink className="button button--link" href={pageUrl('teacher', `assignments/${assignment.id}/responses`)}>查看学生答卷</PageLink>
+                  <PageLink className="button button--link" href={pageUrl('teacher', `assignments/${assignment.id}/responses`)}>查看练习记录</PageLink>
                   {assignment.status === 'open' && <button className="button button--secondary" type="button" disabled={loading} onClick={() => closeAssignment(assignment)}>结束任务</button>}
                   {assignment.status === 'closed' && !assignment.feedback_released_at && <button className="button button--secondary" type="button" disabled={loading} onClick={() => releaseFeedback(assignment)}>发布反馈</button>}
                 </div>

@@ -34,7 +34,7 @@ export function StudentManagement() {
     setDetailLoading(true)
     setError('')
     getManagedStudent(studentId).then((value) => { if (!cancelled) setSelectedStudent(value) })
-      .catch((error: unknown) => { if (!cancelled) setError(error instanceof ApiError ? error.message : '学生信息加载失败。') })
+      .catch((error: unknown) => { if (!cancelled) setError(error instanceof ApiError ? error.message : '学员信息加载失败。') })
       .finally(() => { if (!cancelled) setDetailLoading(false) })
     return () => { cancelled = true }
   }, [studentId])
@@ -68,7 +68,7 @@ export function StudentManagement() {
       setStudents(nextStudents)
       setClasses(nextClasses)
     } catch (requestError: unknown) {
-      setError(requestError instanceof ApiError ? requestError.message : '学生列表加载失败。')
+      setError(requestError instanceof ApiError ? requestError.message : '学员列表加载失败。')
     } finally {
       setLoading(false)
     }
@@ -142,17 +142,17 @@ export function StudentManagement() {
     <section className="teacher-workspace" aria-labelledby="student-management-title">
       <header className="workspace-header">
         <div>
-          <h2 id="student-management-title">学生管理</h2>
+          <h2 id="student-management-title">学员管理</h2>
         </div>
       </header>
 
-      {!studentId && <form className="student-filters" aria-label="筛选学生" onSubmit={handleFilter}>
+      {!studentId && <form className="student-filters" aria-label="筛选学员" onSubmit={handleFilter}>
         <label>
           姓名
           <input
             value={nameFilter}
             onChange={(event) => setNameFilter(event.target.value)}
-            placeholder="输入学生姓名"
+            placeholder="输入学员姓名"
           />
         </label>
         <label>
@@ -185,8 +185,8 @@ export function StudentManagement() {
 
       {error && <p className="form-error">{error}</p>}
       {message && <p className="form-success">{message}</p>}
-      {loading && students.length === 0 && <p className="empty-state">正在加载学生…</p>}
-      {!studentId && !loading && students.length === 0 && <p className="empty-state">没有符合条件的学生。</p>}
+      {loading && students.length === 0 && <p className="empty-state">正在加载学员…</p>}
+      {!studentId && !loading && students.length === 0 && <p className="empty-state">没有符合条件的学员。</p>}
 
       {!studentId && students.length > 0 && (
         <div className="student-table-wrap">
@@ -230,13 +230,13 @@ export function StudentManagement() {
         </div>
       )}
 
-      {studentId && !selectedStudent && <p className="empty-state">{detailLoading ? '正在加载学生信息…' : '学生信息不可用。'}</p>}
-      {studentId && <button className="text-button" onClick={() => navigate(pageUrl('teacher', 'students'))}>← 返回学生列表</button>}
+      {studentId && !selectedStudent && <p className="empty-state">{detailLoading ? '正在加载学员信息…' : '学员信息不可用。'}</p>}
+      {studentId && <button className="text-button" onClick={() => navigate(pageUrl('teacher', 'students'))}>← 返回学员列表</button>}
       {selectedStudent && (
         <section className="student-detail" aria-labelledby="student-detail-title">
           <header>
             <div>
-              <span>学生基本信息</span>
+              <span>学员基本信息</span>
               <h3 id="student-detail-title">{selectedStudent.display_name}</h3>
             </div>
             <button

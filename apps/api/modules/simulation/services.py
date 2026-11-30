@@ -189,7 +189,7 @@ def create_assignment(
 
     students = list(class_group.memberships.values_list("student_id", flat=True))
     if not students:
-        raise AssignmentUnavailableError("班级中没有学生，无法发布任务。")
+        raise AssignmentUnavailableError("班级中没有学员，无法发布任务。")
 
     with transaction.atomic():
         assignment = CaseAssignment(
@@ -325,7 +325,7 @@ def start_session(*, assignment: CaseAssignment, student) -> StartSessionResult:
         if existing:
             if not _expire_if_needed(existing, now=now) and existing.status == SessionStatus.ACTIVE:
                 return StartSessionResult(session=existing, created=False)
-            raise AttemptAlreadyUsedError("该病例任务只允许一次作答。")
+            raise AttemptAlreadyUsedError("该病例任务只允许一次练习。")
 
         deadline = min(
             locked_assignment.deadline_at,
@@ -341,7 +341,7 @@ def start_session(*, assignment: CaseAssignment, student) -> StartSessionResult:
                 retention_expires_at=deadline + timedelta(days=RETENTION_DAYS),
             )
         except IntegrityError as error:
-            raise AttemptAlreadyUsedError("该病例任务只允许一次作答。") from error
+            raise AttemptAlreadyUsedError("该病例任务只允许一次练习。") from error
         SessionStageEvent.objects.create(
             session=session,
             from_stage="",
@@ -1526,7 +1526,7 @@ def complete_session(
             role=MessageRole.STUDENT,
             response_status=ResponseStatus.PROCESSING,
         ).exists():
-            raise SessionLockedError("仍有患者回答正在生成，请等待回答完成后再交卷。")
+            raise SessionLockedError("仍有患者回答正在生成，请等待回答完成后再提交练习。")
         elif locked.interview_status != InterviewStatus.ENDED:
             raise SessionLockedError("请先结束问诊，并明确回复患者的结束确认问题。")
         else:
