@@ -20,12 +20,6 @@ const attemptNames = {
   expired: '已超时',
 }
 
-function elapsed(seconds: number | null) {
-  if (seconds === null) return '—'
-  const minutes = Math.floor(seconds / 60)
-  return `${minutes} 分 ${seconds % 60} 秒`
-}
-
 function visitDate(startedAt: string) {
   const date = new Date(startedAt)
   if (Number.isNaN(date.getTime())) return startedAt.slice(0, 10)
@@ -246,14 +240,18 @@ export function TeacherResponses({
       {loading && rows.length === 0 && <p className="empty-state">正在加载学员练习记录…</p>}
       <div className="response-table-wrap">
         <table className="response-table">
-          <thead><tr><th scope="col">学员姓名</th><th scope="col">学员邮箱</th><th>状态</th><th>用时</th><th /></tr></thead>
+          <thead><tr><th scope="col">学员姓名</th><th scope="col">学员邮箱</th><th>状态</th><th scope="col">提交时间</th><th /></tr></thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.student_id}>
                 <td><strong>{row.display_name}</strong></td>
                 <td><small>{row.email}</small></td>
                 <td>{attemptNames[row.attempt_status]}</td>
-                <td>{elapsed(row.elapsed_seconds)}</td>
+                <td>
+                  {row.attempt_status === 'completed' && row.completed_at ? (
+                    <time dateTime={row.completed_at}>{new Date(row.completed_at).toLocaleString('zh-CN')}</time>
+                  ) : '—'}
+                </td>
                 <td><button className="text-button" type="button" disabled={!row.session_id || loading} onClick={() => row.session_id && navigate(pageUrl('teacher', `assignments/${assignment.id}/responses/${row.session_id}`))}>查看练习记录</button></td>
               </tr>
             ))}
