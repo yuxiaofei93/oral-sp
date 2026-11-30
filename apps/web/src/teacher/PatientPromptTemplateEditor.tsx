@@ -96,9 +96,6 @@ export function PatientPromptTemplateEditor() {
       {template && (
         <form className="editor-card prompt-template-form" onSubmit={handleStyleSubmit}>
           <h3>{template.name}</h3>
-          <p className="section-help">
-            这里只配置患者的语气、情绪、配合程度和回答习惯。事实边界、安全规则和输出格式由系统固定管理，不能在此修改。修改会应用到使用默认风格的草稿；已发布病例保存的是发布当时的表达风格，不会被改变。
-          </p>
           {message && <p className="form-success">{message}</p>}
           <div className="form-grid">
             <label className="form-grid__wide">
