@@ -866,7 +866,7 @@ export async function listTeachingClasses(): Promise<TeachingClass[]> {
   return parseResponse<TeachingClass[]>(response)
 }
 
-export function createTeachingClass(payload: { name: string }): Promise<TeachingClass> {
+export function createTeachingClass(payload: { name: string; teacher_id?: string }): Promise<TeachingClass> {
   return mutate('POST', '/api/teacher/teaching/classes/', payload)
 }
 

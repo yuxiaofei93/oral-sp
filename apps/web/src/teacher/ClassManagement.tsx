@@ -2,15 +2,18 @@ import { FormEvent, useEffect, useState } from 'react'
 
 import {
   ApiError,
+  TeacherLoginAccount,
   TeachingClass,
   createTeachingClass,
+  listTeacherLoginAccounts,
   listTeachingClasses,
   setTeachingClassActive,
 } from '../api/client'
 
-export function ClassManagement() {
+export function ClassManagement({ isAdministrator = false }: { isAdministrator?: boolean }) {
   const [classes, setClasses] = useState<TeachingClass[]>([])
   const [creating, setCreating] = useState(false)
+  const [teachers, setTeachers] = useState<TeacherLoginAccount[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -31,6 +34,20 @@ export function ClassManagement() {
     void loadData()
   }, [])
 
+  async function openCreate() {
+    setLoading(true)
+    setError('')
+    setMessage('')
+    try {
+      setTeachers(await listTeacherLoginAccounts())
+      setCreating(true)
+    } catch (requestError: unknown) {
+      setError(requestError instanceof ApiError ? requestError.message : '教师账号加载失败。')
+    } finally {
+      setLoading(false)
+    }
+  }
+
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
@@ -39,7 +56,11 @@ export function ClassManagement() {
     setError('')
     setMessage('')
     try {
-      await createTeachingClass({ name: String(data.get('name') ?? '').trim() })
+      const teacherId = String(data.get('teacher_id') ?? '')
+      await createTeachingClass({
+        name: String(data.get('name') ?? '').trim(),
+        teacher_id: teacherId || undefined,
+      })
       form.reset()
       setCreating(false)
       setMessage('班级已创建，学生注册时可以选择该班级。')
@@ -77,20 +98,13 @@ export function ClassManagement() {
     <section className="teacher-workspace" aria-labelledby="class-management-title">
       <header className="workspace-header">
         <div>
-          <h2 id="class-management-title">班级管理</h2>
+          <h2 id="class-management-title">{isAdministrator ? '班级管理' : '我的班级'}</h2>
         </div>
-        <button
-          className="button"
-          type="button"
-          disabled={loading}
-          onClick={() => {
-            setCreating(true)
-            setError('')
-            setMessage('')
-          }}
-        >
-          创建班级
-        </button>
+        {isAdministrator && (
+          <button className="button" type="button" disabled={loading} onClick={openCreate}>
+            创建班级
+          </button>
+        )}
       </header>
 
       {!creating && error && <p className="form-error">{error}</p>}
@@ -114,20 +128,35 @@ export function ClassManagement() {
                 </div>
                 <p>{classGroup.student_count} 名学生</p>
               </div>
-              <button
-                className={`text-button ${classGroup.is_active ? 'text-button--danger' : ''}`}
-                type="button"
-                disabled={loading}
-                onClick={() => handleClassStatus(classGroup)}
-              >
-                {classGroup.is_active ? '删除班级' : '恢复班级'}
-              </button>
+              {isAdministrator && (
+                <button
+                  className={`text-button ${classGroup.is_active ? 'text-button--danger' : ''}`}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => handleClassStatus(classGroup)}
+                >
+                  {classGroup.is_active ? '删除班级' : '恢复班级'}
+                </button>
+              )}
             </header>
+            <details>
+              <summary>成员名单</summary>
+              {classGroup.students.length ? (
+                <ul className="class-roster">
+                  {classGroup.students.map((student) => (
+                    <li key={student.id}>
+                      <strong>{student.display_name}</strong>
+                      <span>{student.email}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="class-roster-empty">暂无成员。</p>}
+            </details>
           </article>
         ))}
       </div>
 
-      {creating && (
+      {isAdministrator && creating && (
         <div className="confirmation-overlay">
           <section
             className="confirmation-dialog class-create-dialog"
@@ -140,6 +169,15 @@ export function ClassManagement() {
               <label>
                 班级名称
                 <input name="name" autoFocus required maxLength={120} />
+              </label>
+              <label>
+                负责教师
+                <select name="teacher_id">
+                  <option value="">当前账号</option>
+                  {teachers.map((teacher) => (
+                    <option key={teacher.id} value={teacher.id}>{teacher.display_name}</option>
+                  ))}
+                </select>
               </label>
               {error && <p className="form-error">{error}</p>}
               <div className="confirmation-dialog__actions">

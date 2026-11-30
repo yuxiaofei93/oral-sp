@@ -91,12 +91,13 @@ function canAccessPortal(user: CurrentUser, portal: Portal) {
 export function AuthPanel({ portal }: AuthPanelProps) {
   const path = usePagePath(portal)
   const mode: Mode = path === 'register' && portal === 'student' ? 'register' : path === 'forgot-password' ? 'forgot_password' : 'login'
+  const [user, setUser] = useState<CurrentUser | null>()
+  const isAdministrator = user?.roles.includes('administrator') ?? false
   useEffect(() => {
     const page = path.split('/')[0]
-    const names: Record<string, string> = { login: '登录', register: '注册', 'forgot-password': '找回密码', cases: '病例库', assignments: '问诊任务', sessions: '问诊记录', students: '学生管理', classes: '班级管理', settings: '系统设置' }
+    const names: Record<string, string> = { login: '登录', register: '注册', 'forgot-password': '找回密码', cases: '病例库', assignments: '问诊任务', sessions: '问诊记录', students: '学生管理', classes: isAdministrator ? '班级管理' : '我的班级', settings: '系统设置' }
     document.title = `${names[page] || '工作区'} · ${portal === 'teacher' ? '口腔问诊训练系统管理后台' : '口腔问诊训练系统'}`
-  }, [path, portal])
-  const [user, setUser] = useState<CurrentUser | null>()
+  }, [path, portal, isAdministrator])
   const [email, setEmail] = useState('')
   const [teacherAccountId, setTeacherAccountId] = useState('')
   const [teacherAccounts, setTeacherAccounts] = useState<TeacherLoginAccount[] | null>(null)
@@ -333,7 +334,7 @@ export function AuthPanel({ portal }: AuthPanelProps) {
           {error && <p className="form-error">{error}</p>}
         </section>
         {portal === 'teacher' ? (
-          <TeacherWorkspace isAdministrator={user.roles.includes('administrator')} />
+          <TeacherWorkspace isAdministrator={isAdministrator} />
         ) : (
           <StudentAssignments />
         )}

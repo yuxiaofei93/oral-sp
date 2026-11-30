@@ -67,7 +67,10 @@ def managed_student_queryset():
 
 
 class TeacherClassListCreateView(APIView):
-    permission_classes = [IsTeacherOrAdministrator]
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [IsAdministrator()]
+        return [IsTeacherOrAdministrator()]
 
     def get(self, request):
         return Response(ClassGroupSerializer(teacher_class_queryset(request.user), many=True).data)
@@ -75,7 +78,10 @@ class TeacherClassListCreateView(APIView):
     def post(self, request):
         serializer = ClassGroupCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        class_group = create_class_group(user=request.user, **serializer.validated_data)
+        class_group = create_class_group(
+            name=serializer.validated_data["name"],
+            user=serializer.validated_data.get("teacher", request.user),
+        )
         class_group = teacher_class_queryset(request.user).get(pk=class_group.pk)
         return Response(ClassGroupSerializer(class_group).data, status=status.HTTP_201_CREATED)
 
@@ -107,7 +113,7 @@ class TeacherClassDetailView(APIView):
 
 
 class TeacherClassRosterMemberView(APIView):
-    permission_classes = [IsTeacherOrAdministrator]
+    permission_classes = [IsAdministrator]
 
     def patch(self, request, class_id, student_id):
         class_group = get_object_or_404(teacher_class_queryset(request.user), pk=class_id)

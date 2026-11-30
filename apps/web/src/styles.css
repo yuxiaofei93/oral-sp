@@ -304,7 +304,7 @@ h1 {
   font-weight: 650;
 }
 
-.class-create-dialog input {
+.class-create-dialog :is(input, select) {
   width: 100%;
   min-height: 46px;
   border: 1px solid #cad2da;
@@ -315,7 +315,7 @@ h1 {
   outline: none;
 }
 
-.class-create-dialog input:focus {
+.class-create-dialog :is(input, select):focus {
   border-color: var(--clinical-focus);
   box-shadow: 0 0 0 3px rgb(23 74 128 / 12%);
 }
@@ -1776,6 +1776,33 @@ h1 {
 .exam-list h3,
 .exam-list p {
   margin: 3px 0 0;
+}
+
+.class-list details > summary {
+  cursor: pointer;
+}
+
+.class-roster {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.class-roster li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #f4f6f8;
+  overflow-wrap: anywhere;
+}
+
+.class-roster span,
+.class-roster-empty {
+  color: var(--clinical-muted);
 }
 
 .class-list__header {

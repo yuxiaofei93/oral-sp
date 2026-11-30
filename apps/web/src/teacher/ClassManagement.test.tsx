@@ -10,7 +10,7 @@ const classRecord = {
   created_by_name: '教师甲',
   is_active: true,
   student_count: 1,
-  students: [],
+  students: [{ id: 'student-1', display_name: '林晓雅', email: 'lin@example.com', created_at: '2026-08-04T00:00:00Z' }],
   created_at: '2026-08-04T00:00:00Z',
 }
 
@@ -20,21 +20,25 @@ describe('ClassManagement', () => {
     vi.restoreAllMocks()
   })
 
-  it('shows a create button by default and creates a class from its name only', async () => {
+  it('lets an administrator create a class for a teacher', async () => {
     let classes = [classRecord]
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = String(input)
       if (url.endsWith('/csrf/')) {
         return Promise.resolve(new Response('{"csrf_token":"teacher-csrf"}', { status: 200 }))
       }
+      if (url.endsWith('/teacher-accounts/')) {
+        return Promise.resolve(new Response('[{"id":"teacher-1","display_name":"教师甲"}]'))
+      }
       if (url.endsWith('/teacher/teaching/classes/') && init?.method === 'POST') {
-        expect(JSON.parse(String(init.body))).toEqual({ name: 'B 班' })
+        expect(JSON.parse(String(init.body))).toEqual({ name: 'B 班', teacher_id: 'teacher-1' })
         const created = {
           ...classRecord,
           id: 'class-2',
           code: 'CLASS-INTERNAL-B',
           name: 'B 班',
           student_count: 0,
+          students: [],
         }
         classes = [...classes, created]
         return Promise.resolve(new Response(JSON.stringify(created), { status: 201 }))
@@ -45,16 +49,17 @@ describe('ClassManagement', () => {
       return Promise.reject(new Error(`unexpected request: ${url}`))
     })
 
-    render(<ClassManagement />)
+    render(<ClassManagement isAdministrator />)
     await waitFor(() => expect(screen.getByRole('button', { name: '创建班级' })).toBeEnabled())
     expect(screen.queryByRole('dialog', { name: '创建班级' })).not.toBeInTheDocument()
     expect(screen.queryByText('CLASS-INTERNAL-A')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '管理学生' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: '创建班级' }))
-    expect(screen.getByRole('dialog', { name: '创建班级' })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: '创建班级' })).toBeInTheDocument()
     expect(screen.queryByLabelText('班级编号')).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('班级名称'), { target: { value: 'B 班' } })
+    fireEvent.change(screen.getByLabelText('负责教师'), { target: { value: 'teacher-1' } })
     fireEvent.click(screen.getByRole('button', { name: '确认创建' }))
 
     expect(await screen.findByRole('heading', { name: 'B 班' })).toBeInTheDocument()
@@ -69,6 +74,7 @@ describe('ClassManagement', () => {
       name: 'B 班',
       is_active: false,
       student_count: 0,
+      students: [],
     }
     let classes = [classRecord, deletedClass]
     vi.spyOn(globalThis, 'confirm').mockReturnValue(true)
@@ -91,7 +97,17 @@ describe('ClassManagement', () => {
       return Promise.reject(new Error(`unexpected request: ${url}`))
     })
 
-    render(<ClassManagement />)
+    const { rerender } = render(<ClassManagement />)
+    await screen.findByText('已删除')
+    expect(screen.getByRole('heading', { name: '我的班级' })).toBeInTheDocument()
+    fireEvent.click(screen.getAllByText('成员名单')[0])
+    expect(screen.getByText('林晓雅')).toBeVisible()
+    expect(screen.getByText('lin@example.com')).toBeVisible()
+    expect(screen.queryByRole('button', { name: '创建班级' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '删除班级' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '恢复班级' })).not.toBeInTheDocument()
+
+    rerender(<ClassManagement isAdministrator />)
     await waitFor(() => expect(screen.getByText('已删除')).toBeInTheDocument())
     expect(screen.getByRole('button', { name: '删除班级' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '恢复班级' })).toBeInTheDocument()

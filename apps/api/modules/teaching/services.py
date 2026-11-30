@@ -39,8 +39,8 @@ def archive_class_group(*, class_group: ClassGroup, user) -> None:
 
 
 def set_class_group_active(*, class_group: ClassGroup, is_active: bool, user) -> None:
-    if not can_manage_class(class_group=class_group, user=user):
-        raise TeachingPermissionError("你没有该班级的管理权限。")
+    if not (user.is_superuser or user.has_role(RoleCode.ADMINISTRATOR)):
+        raise TeachingPermissionError("只有管理员可以删除或恢复班级。")
     ClassGroup.objects.filter(pk=class_group.pk).update(is_active=is_active)
 
 

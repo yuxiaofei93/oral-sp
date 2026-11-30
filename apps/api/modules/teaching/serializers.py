@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from modules.accounts.models import User
+from modules.accounts.permissions import teacher_portal_users
 
 from .models import ClassGroup, ClassMembership
 
@@ -36,6 +37,9 @@ class ClassGroupSerializer(serializers.ModelSerializer):
 
 class ClassGroupCreateSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=120)
+    teacher_id = serializers.PrimaryKeyRelatedField(
+        source="teacher", queryset=teacher_portal_users(), required=False,
+    )
 
 
 class ClassGroupStatusSerializer(serializers.Serializer):

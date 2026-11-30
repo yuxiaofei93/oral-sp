@@ -21,15 +21,19 @@ def make_user(identifier: str, role_code: str):
 
 
 @pytest.mark.django_db
-def test_teacher_creates_a_class_and_views_registered_students():
+def test_administrator_creates_class_for_teacher_who_can_view_registered_students():
     teacher = make_user("teacher-1", RoleCode.TEACHER)
     student = make_user("student-1", RoleCode.STUDENT)
     client = APIClient()
     client.force_authenticate(teacher)
 
+    url = reverse("teacher-class-list")
+    assert client.post(url, {"name": "A 班"}, format="json").status_code == 403
+
+    client.force_authenticate(make_user("admin-create", RoleCode.ADMINISTRATOR))
     response = client.post(
-        reverse("teacher-class-list"),
-        {"name": "A 班"},
+        url,
+        {"name": "A 班", "teacher_id": str(teacher.id)},
         format="json",
     )
 
@@ -38,7 +42,8 @@ def test_teacher_creates_a_class_and_views_registered_students():
     assert class_group.created_by == teacher
     ClassMembership.objects.create(class_group=class_group, student=student)
 
-    roster = client.get(reverse("teacher-class-list")).json()[0]
+    client.force_authenticate(teacher)
+    roster = client.get(url).json()[0]
     assert roster["code"] == f"CLASS-{class_group.id.hex.upper()}"
     assert roster["created_by_name"] == RoleCode.TEACHER
     assert roster["student_count"] == 1
@@ -48,9 +53,9 @@ def test_teacher_creates_a_class_and_views_registered_students():
 
 @pytest.mark.django_db
 def test_class_code_is_generated_automatically_and_is_unique():
-    teacher = make_user("teacher-2", RoleCode.TEACHER)
+    administrator = make_user("admin-code", RoleCode.ADMINISTRATOR)
     client = APIClient()
-    client.force_authenticate(teacher)
+    client.force_authenticate(administrator)
 
     first_response = client.post(
         reverse("teacher-class-list"),
@@ -98,12 +103,12 @@ def test_teacher_cannot_view_or_modify_another_teachers_class():
             "teacher-class-roster-member",
             kwargs={"class_id": class_group.id, "student_id": student.id},
         )
-    ).status_code == 404
+    ).status_code == 403
     assert class_group.memberships.filter(student=student).exists()
 
 
 @pytest.mark.django_db
-def test_teacher_archives_class_without_deleting_historical_structure():
+def test_administrator_archives_class_without_deleting_historical_structure():
     teacher = make_user("teacher-archive", RoleCode.TEACHER)
     class_group = ClassGroup.objects.create(
         code="ARCHIVE-A",
@@ -111,7 +116,7 @@ def test_teacher_archives_class_without_deleting_historical_structure():
         created_by=teacher,
     )
     client = APIClient()
-    client.force_authenticate(teacher)
+    client.force_authenticate(make_user("admin-archive", RoleCode.ADMINISTRATOR))
 
     response = client.delete(
         reverse("teacher-class-detail", kwargs={"class_id": class_group.id})
@@ -127,7 +132,7 @@ def test_teacher_archives_class_without_deleting_historical_structure():
 
 
 @pytest.mark.django_db
-def test_teacher_freezes_and_reactivates_owned_class():
+def test_only_administrator_can_change_owned_class_status():
     teacher = make_user("teacher-status", RoleCode.TEACHER)
     class_group = ClassGroup.objects.create(
         code="STATUS-A",
@@ -137,8 +142,16 @@ def test_teacher_freezes_and_reactivates_owned_class():
     client = APIClient()
     client.force_authenticate(teacher)
 
+    url = reverse("teacher-class-detail", kwargs={"class_id": class_group.id})
+    assert client.delete(url).status_code == 403
+    assert client.patch(url, {"is_active": False}, format="json").status_code == 403
+    class_group.refresh_from_db()
+    assert class_group.is_active is True
+
+    administrator = make_user("admin-status", RoleCode.ADMINISTRATOR)
+    client.force_authenticate(administrator)
     freeze_response = client.patch(
-        reverse("teacher-class-detail", kwargs={"class_id": class_group.id}),
+        url,
         {"is_active": False},
         format="json",
     )
@@ -147,8 +160,14 @@ def test_teacher_freezes_and_reactivates_owned_class():
     class_group.refresh_from_db()
     assert class_group.is_active is False
 
+    client.force_authenticate(teacher)
+    assert client.patch(url, {"is_active": True}, format="json").status_code == 403
+    class_group.refresh_from_db()
+    assert class_group.is_active is False
+
+    client.force_authenticate(administrator)
     activate_response = client.patch(
-        reverse("teacher-class-detail", kwargs={"class_id": class_group.id}),
+        url,
         {"is_active": True},
         format="json",
     )
@@ -159,7 +178,7 @@ def test_teacher_freezes_and_reactivates_owned_class():
 
 
 @pytest.mark.django_db
-def test_teacher_transfers_student_to_another_owned_class():
+def test_only_administrator_can_change_class_membership():
     teacher = make_user("teacher-transfer", RoleCode.TEACHER)
     student = make_user("student-transfer", RoleCode.STUDENT)
     source_class = ClassGroup.objects.create(
@@ -176,14 +195,17 @@ def test_teacher_transfers_student_to_another_owned_class():
     client = APIClient()
     client.force_authenticate(teacher)
 
-    response = client.patch(
-        reverse(
-            "teacher-class-roster-member",
-            kwargs={"class_id": source_class.id, "student_id": student.id},
-        ),
-        {"target_class_id": str(target_class.id)},
-        format="json",
+    url = reverse(
+        "teacher-class-roster-member",
+        kwargs={"class_id": source_class.id, "student_id": student.id},
     )
+    payload = {"target_class_id": str(target_class.id)}
+    assert client.patch(url, payload, format="json").status_code == 403
+    assert client.delete(url).status_code == 403
+    assert ClassMembership.objects.filter(class_group=source_class, student=student).exists()
+
+    client.force_authenticate(make_user("admin-roster", RoleCode.ADMINISTRATOR))
+    response = client.patch(url, payload, format="json")
 
     assert response.status_code == 204
     assert not ClassMembership.objects.filter(
@@ -224,7 +246,7 @@ def test_teacher_cannot_transfer_student_to_another_teachers_class():
         format="json",
     )
 
-    assert response.status_code == 404
+    assert response.status_code == 403
     assert ClassMembership.objects.filter(
         class_group=source_class,
         student=student,
@@ -232,7 +254,7 @@ def test_teacher_cannot_transfer_student_to_another_teachers_class():
 
 
 @pytest.mark.django_db
-def test_teacher_cannot_transfer_student_to_the_same_class():
+def test_administrator_cannot_transfer_student_to_the_same_class():
     teacher = make_user("teacher-transfer-same", RoleCode.TEACHER)
     student = make_user("student-transfer-same", RoleCode.STUDENT)
     class_group = ClassGroup.objects.create(
@@ -242,7 +264,7 @@ def test_teacher_cannot_transfer_student_to_the_same_class():
     )
     ClassMembership.objects.create(class_group=class_group, student=student)
     client = APIClient()
-    client.force_authenticate(teacher)
+    client.force_authenticate(make_user("admin-transfer-same", RoleCode.ADMINISTRATOR))
 
     response = client.patch(
         reverse(

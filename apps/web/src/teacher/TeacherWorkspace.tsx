@@ -27,7 +27,7 @@ export function TeacherWorkspace({ isAdministrator = false }: { isAdministrator?
         {pages.map(({ key, label, icon }) => (
           <PageLink key={key} href={pageUrl('teacher', key)} className={tab === key ? 'is-active' : ''} aria-current={tab === key ? 'page' : undefined}>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d={icon} /></svg>
-            {label}
+            {key === 'classes' && !isAdministrator ? '我的班级' : label}
           </PageLink>
         ))}
       </nav>
@@ -35,7 +35,7 @@ export function TeacherWorkspace({ isAdministrator = false }: { isAdministrator?
         {tab === 'cases' ? <TeacherCases />
           : tab === 'assignments' ? <TeacherAssignments />
           : /^students(?:\/[^/]+)?$/.test(path) && isAdministrator ? <StudentManagement />
-          : path === 'classes' ? <ClassManagement />
+          : path === 'classes' ? <ClassManagement isAdministrator={isAdministrator} />
           : path === 'settings' ? <PatientPromptTemplateEditor />
           : <PageNotFound portal="teacher" />}
       </div>

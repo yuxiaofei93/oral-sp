@@ -31,7 +31,7 @@ describe('TeacherWorkspace', () => {
     expect(within(navigation).getAllByRole('link').map((button) => button.textContent)).toEqual([
       '病例库',
       '问诊任务',
-      '班级管理',
+      '我的班级',
       '系统设置',
     ])
   })
