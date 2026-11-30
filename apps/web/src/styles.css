@@ -1481,8 +1481,7 @@ h1 {
   padding-top: 8px;
 }
 
-.feedback-score,
-.record-score {
+.feedback-score {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -1493,13 +1492,11 @@ h1 {
   background: #e4ecf4;
 }
 
-.feedback-score strong,
-.record-score strong {
+.feedback-score strong {
   font-size: 32px;
 }
 
-.feedback-score small,
-.record-score small {
+.feedback-score small {
   flex-basis: 100%;
   color: var(--clinical-muted);
 }

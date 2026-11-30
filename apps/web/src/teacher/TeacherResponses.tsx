@@ -141,21 +141,12 @@ export function TeacherResponses({
           <div>
             <button className="text-button" type="button" onClick={() => navigate(pageUrl('teacher', `assignments/${assignment.id}/responses`))}>← 返回学员练习记录</button>
             <h2 id="student-record-title">{record.student_name}的练习记录</h2>
-            <p>{record.student_email} · {attemptNames[record.status]}</p>
           </div>
-          {record.assessment && (
-            <div className="record-score">
-              <strong>{record.assessment.final_score}</strong>
-              <span>/ {record.assessment.scored_maximum}</span>
-              {record.assessment.final_score !== record.assessment.automatic_score && <small>自动得分 {record.assessment.automatic_score}</small>}
-              {record.assessment.provisional && <small>含待评价项，总分 {record.assessment.maximum_score}</small>}
-            </div>
-          )}
         </header>
         {error && <p className="form-error">{error}</p>}
 
         <section className="record-section">
-          <h3>完整问诊记录</h3>
+          <h3>问诊记录</h3>
           <ConsultationConversation
             session={record}
             studentLabel="学员"
@@ -255,7 +246,7 @@ export function TeacherResponses({
       {loading && rows.length === 0 && <p className="empty-state">正在加载学员练习记录…</p>}
       <div className="response-table-wrap">
         <table className="response-table">
-          <thead><tr><th scope="col">学员姓名</th><th scope="col">学员邮箱</th><th>状态</th><th>用时</th><th>当前得分</th><th /></tr></thead>
+          <thead><tr><th scope="col">学员姓名</th><th scope="col">学员邮箱</th><th>状态</th><th>用时</th><th /></tr></thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.student_id}>
@@ -263,7 +254,6 @@ export function TeacherResponses({
                 <td><small>{row.email}</small></td>
                 <td>{attemptNames[row.attempt_status]}</td>
                 <td>{elapsed(row.elapsed_seconds)}</td>
-                <td>{row.score ? `${row.score.final_score} / ${row.score.scored_maximum}` : '—'}</td>
                 <td><button className="text-button" type="button" disabled={!row.session_id || loading} onClick={() => row.session_id && navigate(pageUrl('teacher', `assignments/${assignment.id}/responses/${row.session_id}`))}>查看练习记录</button></td>
               </tr>
             ))}
