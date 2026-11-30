@@ -23,18 +23,18 @@ export function resolvePortal({
   return 'student'
 }
 
-function normalizedOrigin(value: string | undefined): string | null {
+function normalizedPortalUrl(value: string | undefined): string | null {
   const origin = value?.trim().replace(/\/+$/, '')
   return origin ? `${origin}/` : null
 }
 
 export function portalHome(portal: Portal, location: Location = window.location): string {
-  const configuredOrigin = normalizedOrigin(
+  const configuredUrl = normalizedPortalUrl(
     portal === 'student'
-      ? import.meta.env.VITE_STUDENT_ORIGIN
-      : import.meta.env.VITE_TEACHER_ORIGIN,
+      ? import.meta.env.VITE_STUDENT_PORTAL_URL
+      : import.meta.env.VITE_TEACHER_PORTAL_URL,
   )
-  if (configuredOrigin) return configuredOrigin
+  if (configuredUrl) return configuredUrl
 
   const url = new URL(location.href)
   url.pathname = `/oral-sp/${portal}/`

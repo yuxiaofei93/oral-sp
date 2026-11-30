@@ -15,7 +15,7 @@ Gunicorn 不能单独提供这套系统：它只运行 Django WSGI API，不负�
 ## 1. 域名和网络
 
 主域名 `wishine.top` 应解析至当前 ECS，安全组开放 80/443，SSH 限管理员 IP。API 只监听 `127.0.0.1:8010`。不要对公网开放 8000/8010 或 Vite 开发端口。
-已有主站时，在其 HTTPS server 中增加本项目路径片段；保留主站其他服务。详细步骤见 [子目录部署迁移](portal-deployment.md)。
+已有主站时，在其 HTTPS server 中增加本项目路径片段；保留主站其他服务。详细步骤见 [子目录路由安装](portal-deployment.md)。
 
 ## 2. 准备 swap
 
@@ -167,7 +167,7 @@ curl --fail --silent --show-error \
 
 ## 10. 配置 Nginx 子目录和 HTTPS
 
-按 [子目录部署迁移](portal-deployment.md#从旧子域名迁移) 安装 `deploy/nginx/oral-sp-locations.conf`，将其 include 到已有 `wishine.top` HTTPS server。主站已有证书时直接沿用，不再为学生和教师分别申请证书。
+按 [子目录路由安装](portal-deployment.md#安装生产环境路由) 安装 `deploy/nginx/oral-sp-locations.conf`，将其 include 到已有 `wishine.top` HTTPS server。主站已有证书时直接沿用，不再为学生和教师分别申请证书。
 
 如果是全新站点，可参考 `deploy/nginx/oral-sp-http.conf` 进行 HTTP 初始化，并为 `wishine.top` 申请证书，再参考 `deploy/nginx/oral-sp.conf` 配置 HTTPS。该独立示例读取 `/etc/nginx/ssl/oral-sp/wishine.pem` 和 `wishine.key`；把实际证书安装或链接到这两个文件。
 
@@ -251,6 +251,20 @@ cd /home/nick/oral-sp
 ```
 
 不要使用 `sudo ./deploy/update-production.sh`；脚本会在需要备份、迁移和重启服务时自行调用 `sudo`。
+
+### 删档升级
+
+本次发布以新的 Django 迁移基线初始化数据库。先停止 API 服务，并在 `.env.production` 中把 `DATABASE_URL` 改为新的空数据库。SQLite 可以使用服务账号有权写入的目录下的新文件名，例如 `var/production-reset.sqlite3`。旧数据库由部署人员自行归档或清理，需要保留的资料应在重建前留存。
+
+```bash
+sudo systemctl stop oral-sp-api
+git pull --ff-only
+./deploy/update-production.sh --fresh-db
+sudo -u www-data ./deploy/manage-production.sh createsuperuser
+```
+
+`--fresh-db` 先确认配置的数据库没有表，再执行初始化。此模式跳过备份。初始化会建立基础角色和病例默认配置，随后需要重新创建账号、班级、病例和任务。后续常规更新使用原命令。常规更新按 `DATABASE_URL` 备份当前 SQLite 文件。
+
 
 systemd 或 Nginx 配置变更不属于该脚本的范围，需要另行安装和重载。
 

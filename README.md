@@ -107,7 +107,7 @@ make web-test
 make web-build
 ```
 
-生产环境由 `./deploy/build-frontends.sh` 生成两个前端，分别部署到 `https://wishine.top/oral-sp/student/` 与 `https://wishine.top/oral-sp/teacher/`。各功能使用独立 URL，支持刷新和浏览器前进后退。对外接口统一为 `/oral-sp/api/`，反向代理至 Django `/api/`；两端共享登录会话，使用本项目专属 Cookie。首次迁移需更新 Nginx 路径片段和后端允许域名，详见 [部署与页面路径](docs/portal-deployment.md)。
+生产环境由 `./deploy/build-frontends.sh` 生成两个前端，分别部署到 `https://wishine.top/oral-sp/student/` 与 `https://wishine.top/oral-sp/teacher/`。各功能使用独立 URL，支持刷新和浏览器前进后退。对外接口统一为 `/oral-sp/api/`，反向代理至 Django `/api/`；两端共享登录会话，使用本项目专属 Cookie。首次安装需配置 Nginx 路径片段和后端允许域名，详见 [部署与页面路径](docs/portal-deployment.md)。
 
 开发测试阶段可使用手动初始化的固定教师、学生账号，账号清单及命令见 [固定测试账号](docs/test-accounts.md)。
 
@@ -155,7 +155,7 @@ LLM_TIMEOUT_SECONDS=30
 
 1 核 1 GB 主机只运行一个 API worker。MVP 不在同一台机器运行 MinIO、Redis、Celery 或本地大模型。建议配置 1–2 GB swap，并在真实课堂前用预期人数进行一次并发测试。
 
-当前阿里云内测机采用 SQLite、Gunicorn、Nginx 和 Certbot，不需要 Docker 或 PostgreSQL。同域名子目录、HTTPS、systemd、SQLite 备份和更新回滚流程见 [阿里云 Debian 13 原生部署文档](./docs/deployment-aliyun-debian.md)。服务器使用本地 `.env.production`，不要直接复用开发 `.env`。
+当前阿里云内测机采用 SQLite、Gunicorn、Nginx 和 Certbot，不需要 Docker 或 PostgreSQL。同域名子目录、HTTPS、systemd、SQLite 备份和更新回滚流程见 [阿里云 Debian 13 原生部署文档](./docs/deployment-aliyun-debian.md)。服务器使用本地 `.env.production`。本次升级使用空数据库初始化，见 [删档升级步骤](./docs/deployment-aliyun-debian.md#删档升级)。
 
 页面出现服务端错误时会显示问题编号。提供问题编号、发生时间、域名和操作步骤后，可按 [生产问题定位手册](./docs/production-troubleshooting.md) 从 systemd journal 关联请求日志和业务异常。
 

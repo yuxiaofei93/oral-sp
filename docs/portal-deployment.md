@@ -37,10 +37,10 @@ Cookie 不区分端口，学生与教师同时测试请使用不同浏览器或�
 ./deploy/build-frontends.sh
 ```
 
-产物仍为 `apps/web/dist/student/` 和 `apps/web/dist/teacher/`。Vite 的 `base` 分别为 `/oral-sp/student/` 和 `/oral-sp/teacher/`，因此深层页面刷新时资源仍从正确目录加载。
-`VITE_STUDENT_ORIGIN`、`VITE_TEACHER_ORIGIN` 兼容原有变量名，但现在填写包含子目录的完整入口 URL。脚本默认已设为上面的新地址。
+产物为 `apps/web/dist/student/` 和 `apps/web/dist/teacher/`。Vite 的 `base` 分别为 `/oral-sp/student/` 和 `/oral-sp/teacher/`，因此深层页面刷新时资源仍从正确目录加载。
+通过 `VITE_STUDENT_PORTAL_URL` 和 `VITE_TEACHER_PORTAL_URL` 可分别配置包含子目录的完整入口 URL。构建脚本默认使用上述生产地址。
 
-## 从旧子域名迁移
+## 安装生产环境路由
 
 1. 更新代码并构建两个前端。
 2. 在 `.env.production` 设置：
@@ -80,17 +80,6 @@ curl --head https://wishine.top/oral-sp/student/assignments
 
 6. 浏览器分别登录两端，检查刷新、前进后退、病例编辑、任务发布、问诊记录和附件查看。未知静态资源应返回 404，不应返回 HTML。
 
-本次更改使用专属 Cookie 名 `oral_sp_sessionid`、`oral_sp_csrftoken`，作用路径限定为 `/oral-sp/`，避免与主站其他 Django 应用冲突。迁移后需要重新登录，两端共享同一登录会话。
-现有 API 返回的私有媒体链接继续使用其原有相对 API 地址，前端会在展示时转换为新 API 前缀。
+学生端和教师端共享登录会话。专属 Cookie `oral_sp_sessionid` 和 `oral_sp_csrftoken` 的作用路径是 `/oral-sp/`。API 返回的私有媒体链接使用 `/oral-sp/api/` 前缀。
 
-旧域名可在原有 HTTPS server 中保留证书并分别加入固定跳转：
-
-```nginx
-# 原 manage.wishine.top server：
-return 301 https://wishine.top/oral-sp/teacher/;
-# 原 wenzhen.wishine.top server：
-return 301 https://wishine.top/oral-sp/student/;
-```
-
-旧版所有页面均为根 URL，因此迁移跳转回各端入口。旧域名 API 不必继续开放。
-自动更新脚本不会安装 Nginx 配置，本次迁移必须完成上述一次性配置；后续再使用 `./deploy/update-production.sh`。
+自动更新脚本负责应用部署。Nginx 路由片段按本节安装，数据库初始化见 [删档升级](deployment-aliyun-debian.md#删档升级)。
