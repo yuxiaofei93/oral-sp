@@ -16,6 +16,7 @@ import {
   startStudentSession,
 } from '../api/client'
 import { navigate, PageNotFound, pageUrl, usePagePath, useNavigationSave } from '../navigation'
+import { PatientPortrait, hasPatientPortrait } from '../PatientPortrait'
 import { PhysicalExamDialog } from '../PhysicalExamDialog'
 
 const attemptNames = {
@@ -88,11 +89,17 @@ function ConversationTime({ timestamp, previous }: { timestamp: string; previous
   return <div className="conversation__time">{conversationClock.format(date)}</div>
 }
 
-function MessageAvatar({ role, patientName }: { role: 'patient' | 'student' | 'system'; patientName: string }) {
+function MessageAvatar({ role, patientName, portraitId }: {
+  role: 'patient' | 'student' | 'system'
+  patientName: string
+  portraitId?: string
+}) {
   const label = role === 'patient' ? patientName : role === 'student' ? '我' : '体格检查'
   return (
     <span className="message__avatar" role="img" aria-label={label} title={label}>
-      {role === 'system' ? '检' : role === 'student' ? '我' : Array.from(patientName)[0]}
+      {role === 'patient' && portraitId ? <PatientPortrait id={portraitId} /> : (
+        role === 'system' ? '检' : role === 'student' ? '我' : Array.from(patientName)[0]
+      )}
     </span>
   )
 }
@@ -386,6 +393,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
   }
 
   const patientName = session.patient_name || '标准化患者'
+  const portraitId = hasPatientPortrait(session.patient_avatar_asset_id) ? session.patient_avatar_asset_id : undefined
   const availablePhysicalExam = session.physical_exam_result ?? feedback?.physical_exam_result ?? null
   const caseEditable = session.status === 'active'
   const specialtyExamText = session.case_record?.specialty_exam || availablePhysicalExam?.findings_text || ''
@@ -448,10 +456,12 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
         <section className="consultation-panel" aria-labelledby="consultation-title">
           <header className="consultation-panel__header">
             <span className="patient-avatar" aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <circle cx="12" cy="8" r="3.25" />
-                <path d="M5.5 19c.7-3.6 2.8-5.4 6.5-5.4s5.8 1.8 6.5 5.4" />
-              </svg>
+              {portraitId ? <PatientPortrait id={portraitId} /> : (
+                <svg viewBox="0 0 24 24">
+                  <circle cx="12" cy="8" r="3.25" />
+                  <path d="M5.5 19c.7-3.6 2.8-5.4 6.5-5.4s5.8 1.8 6.5 5.4" />
+                </svg>
+              )}
             </span>
             <div>
               <h3 id="consultation-title">与{patientName}问诊</h3>
@@ -461,7 +471,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
           <div className="conversation" role="log" aria-label="问诊记录" ref={conversationRef}>
             <ConversationTime timestamp={session.started_at} />
             <article className="message message--patient" tabIndex={0}>
-              <MessageAvatar role="patient" patientName={patientName} />
+              <MessageAvatar role="patient" patientName={patientName} portraitId={portraitId} />
               <p>{session.opening_statement}</p>
               <footer className="message__meta">
                 <MessageTime timestamp={session.started_at} />
@@ -471,7 +481,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
               <Fragment key={message.id}>
                 <ConversationTime timestamp={message.created_at} previous={session.messages[index - 1]?.created_at ?? session.started_at} />
                 <article className={`message message--${message.role}`} tabIndex={0}>
-                  <MessageAvatar role={message.role} patientName={patientName} />
+                  <MessageAvatar role={message.role} patientName={patientName} portraitId={portraitId} />
                   <p>{message.content}</p>
                   {message.kind === 'physical_exam_result' && availablePhysicalExam && (
                     <button className="physical-exam-message-link" type="button" onClick={() => setPhysicalExamOpen(true)}>

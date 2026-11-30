@@ -180,6 +180,10 @@ class SessionSerializer(serializers.ModelSerializer):
         source="case_version.patient_profile.display_name",
         read_only=True,
     )
+    patient_avatar_asset_id = serializers.CharField(
+        source="case_version.patient_profile.avatar_asset_id",
+        read_only=True,
+    )
     opening_statement = serializers.CharField(
         source="case_version.patient_profile.opening_statement",
         read_only=True,
@@ -197,6 +201,7 @@ class SessionSerializer(serializers.ModelSerializer):
             "assignment_id",
             "assignment_title",
             "patient_name",
+            "patient_avatar_asset_id",
             "opening_statement",
             "status",
             "stage",

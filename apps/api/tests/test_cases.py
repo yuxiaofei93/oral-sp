@@ -79,6 +79,41 @@ def test_teacher_can_create_and_update_structured_case_draft():
     assert updated.json()["facts"][0]["code"] == "history.duration"
     assert updated.json()["facts"][0]["standard_fact"] == "病程约三年"
     assert updated.json()["facts"][0]["patient_expression"] == "病程约三年"
+    assert updated.json()["patient_notes"] == "病程约三年"
+
+
+@pytest.mark.django_db
+def test_patient_notes_save_and_publish_as_one_field():
+    teacher = make_user("13800138101", RoleCode.TEACHER)
+    client = APIClient()
+    client.force_authenticate(teacher)
+    created = client.post(
+        reverse("teacher-case-list"), {"title_internal": "病情资料编辑"}, format="json"
+    )
+    url = reverse("teacher-case-draft", kwargs={"case_id": created.json()["case_id"]})
+    notes = "牙龈疼了三年。刷牙时更疼，以前洗过牙。\n\n\n没有其他不舒服。"
+    saved = client.patch(
+        url,
+        {
+            "patient_notes": notes,
+            "expected_updated_at": created.json()["updated_at"],
+            "patient_profile": {"opening_statement": "医生您好，我牙龈疼。"},
+            "physical_exam": {"findings_text": "牙龈红肿。"},
+        },
+        format="json",
+    )
+    assert saved.status_code == 200
+    assert client.get(url).json()["patient_notes"] == notes
+    assert saved.json()["facts"] == []
+    published = client.post(
+        reverse("teacher-case-publish", kwargs={"case_id": created.json()["case_id"]}),
+        {},
+        format="json",
+    )
+    assert published.status_code == 201
+    version = CaseVersion.objects.get(pk=published.json()["version"]["id"])
+    assert version.patient_notes == notes
+    assert not version.facts.exists()
 
 
 @pytest.mark.django_db

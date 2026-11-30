@@ -41,6 +41,7 @@ describe('StudentAssignments', () => {
   })
 
   it('starts an assigned exam and records an idempotent patient question', async () => {
+    const sessionWithPortrait = { ...session, patient_avatar_asset_id: 'portrait-middle-aged-female-1' }
     let resolvePatientQuestion: ((response: Response) => void) | undefined
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = String(input)
@@ -69,7 +70,7 @@ describe('StudentAssignments', () => {
         return Promise.resolve(new Response('{"csrf_token":"student-csrf"}', { status: 200 }))
       }
       if (url.endsWith('/assignment-1/session/')) {
-        return Promise.resolve(new Response(JSON.stringify({ created: true, session }), { status: 201 }))
+        return Promise.resolve(new Response(JSON.stringify({ created: true, session: sessionWithPortrait }), { status: 201 }))
       }
       if (url.endsWith('/session-1/messages/')) {
         const body = JSON.parse(String(init?.body))
@@ -82,7 +83,7 @@ describe('StudentAssignments', () => {
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              ...session,
+              ...sessionWithPortrait,
               messages: [
                 { id: 'm1', sequence: 1, role: 'student', content: '有多久了？', response_status: 'completed', created_at: '2026-08-04T01:00:04Z' },
                 { id: 'm2', sequence: 2, role: 'patient', content: '差不多三年。', response_status: 'not_applicable', created_at: '2026-08-04T01:00:05Z' },
@@ -109,6 +110,8 @@ describe('StudentAssignments', () => {
     await waitFor(() => screen.getByRole('button', { name: '开始作答' }))
     fireEvent.click(screen.getByRole('button', { name: '开始作答' }))
     await waitFor(() => screen.getByRole('heading', { name: '牙周问诊练习' }))
+    const consultation = screen.getByRole('region', { name: '与陈女士问诊' })
+    expect(consultation.querySelectorAll('.patient-portrait')).toHaveLength(2)
     expect(screen.queryByRole('navigation', { name: '问诊阶段' })).not.toBeInTheDocument()
     expect(screen.queryByText('标准化患者在线')).not.toBeInTheDocument()
     expect(screen.queryByText(/条记录/)).not.toBeInTheDocument()
@@ -124,7 +127,7 @@ describe('StudentAssignments', () => {
     expect(screen.getByRole('textbox', { name: '诊断' })).not.toHaveAttribute('readonly')
 
     const conversation = screen.getByRole('log', { name: '问诊记录' })
-    expect(within(conversation).getByRole('img', { name: '陈女士' })).toHaveTextContent('陈')
+    expect(within(conversation).getByRole('img', { name: '陈女士' }).querySelector('.patient-portrait')).toBeInTheDocument()
     expect(within(conversation).getByRole('time')).toHaveAttribute('datetime', session.started_at)
     expect(screen.getByRole('button', { name: '发送问题' })).toBeDisabled()
     Object.defineProperty(conversation, 'scrollHeight', { configurable: true, value: 500 })

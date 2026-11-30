@@ -56,6 +56,7 @@ const createdDraft = {
     attachments: [],
   },
   facts: [],
+  patient_notes: '',
   tests: [],
   diagnosis_rules: [],
   scoring_items: [],

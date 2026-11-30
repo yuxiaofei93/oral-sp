@@ -21,6 +21,7 @@ from .services import (
     default_patient_style,
     effective_patient_follow_up,
     effective_patient_style,
+    patient_notes,
 )
 
 
@@ -223,6 +224,9 @@ class CaseDraftSerializer(serializers.ModelSerializer):
     patient_profile = PatientProfileSerializer(required=False)
     physical_exam = PhysicalExamSerializer(required=False)
     facts = CaseFactSerializer(many=True, required=False)
+    patient_notes = serializers.CharField(
+        required=False, allow_blank=True, trim_whitespace=False, write_only=True
+    )
     tests = TestDefinitionSerializer(many=True, required=False)
     diagnosis_rules = DiagnosisRuleSerializer(many=True, required=False)
     scoring_items = ScoringItemSerializer(many=True, required=False)
@@ -280,6 +284,7 @@ class CaseDraftSerializer(serializers.ModelSerializer):
             "patient_profile",
             "physical_exam",
             "facts",
+            "patient_notes",
             "tests",
             "diagnosis_rules",
             "scoring_items",
@@ -305,6 +310,11 @@ class CaseDraftSerializer(serializers.ModelSerializer):
         del version
         return default_patient_style()
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["patient_notes"] = patient_notes(instance)
+        return data
+
     def get_effective_patient_follow_up_questions(self, version: CaseVersion) -> list[str]:
         return effective_patient_follow_up(version)[0]
 
@@ -321,6 +331,8 @@ class CaseDraftSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
+        if "patient_notes" in attrs and "facts" in attrs:
+            raise serializers.ValidationError({"patient_notes": "请使用一种方式保存病情信息。"})
         current_mode = getattr(self.instance, "patient_prompt_mode", PatientPromptMode.DEFAULT)
         current_prompt = getattr(self.instance, "patient_prompt", "")
         mode = attrs.get("patient_prompt_mode", current_mode)

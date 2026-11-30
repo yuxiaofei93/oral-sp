@@ -1,10 +1,10 @@
+import { PatientPortrait, hasPatientPortrait, patientPortraitOptions } from '../PatientPortrait'
 import { useNavigationSave } from '../navigation'
 import { ChangeEvent, ReactNode, useEffect, useRef, useState } from 'react'
 
 import {
   ApiError,
   CaseDraft,
-  CaseFact,
   deletePhysicalExamAsset,
   publishCase,
   saveCaseDraft,
@@ -22,27 +22,6 @@ const editorSections = [
 const AUTO_SAVE_DELAY_MS = 500
 
 type SaveStatus = 'saved' | 'dirty' | 'saving' | 'error'
-
-const emptyFact = (facts: CaseFact[]): CaseFact => {
-  const nextCodeNumber = facts.reduce((maximum, fact) => {
-    const match = /^fact\.(\d+)$/.exec(fact.code)
-    return match ? Math.max(maximum, Number(match[1])) : maximum
-  }, 0) + 1
-  const nextDisplayOrder = facts.reduce(
-    (maximum, fact) => Math.max(maximum, fact.display_order),
-    -1,
-  ) + 1
-
-  return {
-    code: `fact.${nextCodeNumber}`,
-    standard_fact: '',
-    patient_expression: '',
-    disclosure_mode: 'on_question',
-    certainty: 'certain',
-    teacher_notes: '',
-    display_order: nextDisplayOrder,
-  }
-}
 
 function moveStringItem(items: string[], index: number, offset: number): string[] {
   const target = index + offset
@@ -182,10 +161,7 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
       patient_follow_up_closing_text: source.patient_follow_up_closing_text,
       patient_profile: source.patient_profile,
       physical_exam: source.physical_exam,
-      facts: source.facts.map((fact) => ({
-        ...fact,
-        patient_expression: fact.standard_fact,
-      })),
+      patient_notes: source.patient_notes,
       tests: source.tests,
       diagnosis_rules: source.diagnosis_rules,
       scoring_items: source.scoring_items,
@@ -352,6 +328,12 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
           ? '自动保存失败'
           : '已自动保存'
 
+  const { age, sex, avatar_asset_id: selectedPortrait } = draft.patient_profile
+  const recommendedPortraits = patientPortraitOptions(age, sex)
+  const portraitChoices = hasPatientPortrait(selectedPortrait) && !recommendedPortraits.includes(selectedPortrait)
+    ? [...recommendedPortraits, selectedPortrait]
+    : recommendedPortraits
+
   return (
     <section className="case-editor" aria-labelledby="case-editor-title">
       <header className="case-editor__header">
@@ -429,6 +411,32 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
                 职业
                 <input value={draft.patient_profile.occupation} onChange={(event) => setProfile('occupation', event.target.value)} />
               </label>
+              <fieldset className="form-grid__wide patient-portrait-picker">
+                <legend>患者头像</legend>
+                <div className="patient-portrait-picker__options">
+                  <label>
+                    <input
+                      type="radio"
+                      name="patient-portrait"
+                      checked={!hasPatientPortrait(draft.patient_profile.avatar_asset_id)}
+                      onChange={() => setProfile('avatar_asset_id', '')}
+                    />
+                    <span>默认头像</span>
+                  </label>
+                  {portraitChoices.map((id, index) => (
+                    <label key={id}>
+                      <input
+                        type="radio"
+                        name="patient-portrait"
+                        checked={draft.patient_profile.avatar_asset_id === id}
+                        onChange={() => setProfile('avatar_asset_id', id)}
+                      />
+                      <PatientPortrait id={id} />
+                      <span>{index === recommendedPortraits.length ? '原选头像' : `头像 ${index + 1}`}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
               <label className="form-grid__wide">
                 患者开场白(必填)
                 <textarea
@@ -476,55 +484,20 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
             </div>
           </EditorCard>
 
-          <EditorCard id="patient-facts" title={`患者信息 [${draft.facts.length}点]`}>
-            <div className="repeat-list">
-              {draft.facts.map((fact, index) => (
-                <article className="repeat-item" key={fact.id ?? `fact-${index}`}>
-                  <div className="repeat-item__header">
-                    <strong>信息点 {index + 1}</strong>
-                    <button type="button" onClick={() => setField('facts', draft.facts.filter((_, itemIndex) => itemIndex !== index))}>
-                      删除
-                    </button>
-                  </div>
-                  <div className="form-grid">
-                    <label className="form-grid__wide">
-                      内容
-                      <textarea
-                        aria-label="内容"
-                        rows={3}
-                        value={fact.standard_fact}
-                        onChange={(event) => setField('facts', draft.facts.map((item, itemIndex) => itemIndex === index ? {
-                          ...item,
-                          standard_fact: event.target.value,
-                          patient_expression: event.target.value,
-                        } : item))}
-                      />
-                      <small>填写患者病情相关信息，AI 会在问诊中以患者口吻自然表达。</small>
-                    </label>
-                    <label>
-                      披露方式
-                      <select value={fact.disclosure_mode} onChange={(event) => setField('facts', draft.facts.map((item, itemIndex) => itemIndex === index ? { ...item, disclosure_mode: event.target.value } : item))}>
-                        <option value="active">主动披露</option>
-                        <option value="on_question">被问到后披露</option>
-                        <option value="never">禁止患者披露</option>
-                      </select>
-                    </label>
-                    <label>
-                      患者确定程度
-                      <select value={fact.certainty} onChange={(event) => setField('facts', draft.facts.map((item, itemIndex) => itemIndex === index ? { ...item, certainty: event.target.value } : item))}>
-                        <option value="certain">确定</option>
-                        <option value="vague">模糊</option>
-                        <option value="forgotten">记不清</option>
-                        <option value="not_understood">不理解</option>
-                      </select>
-                    </label>
-                  </div>
-                </article>
-              ))}
+          <EditorCard id="patient-facts" title="患者病情资料">
+            <div className="form-grid">
+              <label className="form-grid__wide">
+                病情资料
+                <textarea
+                  rows={8}
+                  aria-label="病情资料"
+                  value={draft.patient_notes}
+                  onChange={(event) => setField('patient_notes', event.target.value)}
+                  aria-describedby="patient-notes-help"
+                />
+                <small id="patient-notes-help">可直接填写或粘贴患者能提供的病情资料，按需要分段。患者会根据提问回答相关内容。</small>
+              </label>
             </div>
-            <button className="button button--secondary" type="button" onClick={() => setField('facts', [...draft.facts, emptyFact(draft.facts)])}>
-              添加事实信息点
-            </button>
           </EditorCard>
 
           <EditorCard id="physical-exam" title="口腔体格检查">

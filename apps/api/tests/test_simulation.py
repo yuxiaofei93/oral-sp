@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 from io import StringIO
 
@@ -23,6 +24,7 @@ from modules.simulation.gateways import (
     FOLLOW_UP_ASK_ACTION,
     FOLLOW_UP_CLOSE_ACTION,
     INTERVIEW_END_PROMPT_VERSION,
+    PATIENT_ANSWER_PROMPT_VERSION,
     PATIENT_FOLLOW_UP_PROMPT_VERSION,
     PATIENT_ROUTE_PROMPT_VERSION,
     PHYSICAL_EXAM_INTENT,
@@ -31,6 +33,8 @@ from modules.simulation.gateways import (
     FollowUpResult,
     GatewayError,
     GatewayResult,
+    JsonCompletion,
+    OpenAICompatibleJsonClient,
     PatientGateway,
     RoutingResult,
 )
@@ -123,7 +127,15 @@ def make_user(identifier: str, role_code: str):
     return user
 
 
-def make_exam_data(*, suffix="1", patient_prompt="", patient_follow_up_mode="disabled"):
+def make_exam_data(
+    *,
+    suffix="1",
+    patient_prompt="",
+    patient_follow_up_mode="disabled",
+    extra_facts=(),
+    patient_notes=None,
+    avatar_asset_id="",
+):
     teacher = make_user(f"1390000000{suffix}", RoleCode.TEACHER)
     student = make_user(f"1380000000{suffix}", RoleCode.STUDENT)
     case = create_case_with_draft(
@@ -137,8 +149,10 @@ def make_exam_data(*, suffix="1", patient_prompt="", patient_follow_up_mode="dis
             "patient_prompt_mode": "custom" if patient_prompt else "default",
             "patient_prompt": patient_prompt,
             "patient_follow_up_mode": patient_follow_up_mode,
+            **({"patient_notes": patient_notes} if patient_notes is not None else {}),
             "patient_profile": {
                 "display_name": "陈女士",
+                "avatar_asset_id": avatar_asset_id,
                 "opening_statement": "医生您好，我的牙龈总是疼。",
             },
             "physical_exam": {
@@ -149,7 +163,8 @@ def make_exam_data(*, suffix="1", patient_prompt="", patient_follow_up_mode="dis
                 {
                     "code": "history.duration",
                     "standard_fact": "牙龈疼痛病程约三年",
-                }
+                },
+                *extra_facts,
             ],
             "diagnosis_rules": [
                 {
@@ -312,13 +327,22 @@ def test_student_assignment_list_materializes_an_expired_active_session():
 
 @pytest.mark.django_db
 def test_session_start_resumes_active_but_never_grants_second_attempt():
-    _, student, assignment = make_exam_data(suffix="2")
+    portrait_id = "portrait-middle-aged-female-1"
+    _, student, assignment = make_exam_data(suffix="2", avatar_asset_id=portrait_id)
     first = start_session(assignment=assignment, student=student)
     second = start_session(assignment=assignment, student=student)
 
     assert first.created is True
     assert second.created is False
     assert second.session.id == first.session.id
+
+    client = APIClient()
+    client.force_authenticate(student)
+    response = client.get(
+        reverse("student-session-detail", kwargs={"session_id": first.session.id})
+    )
+    assert response.status_code == 200
+    assert response.json()["patient_avatar_asset_id"] == portrait_id
 
     confirm_interview_end(session=first.session, student=student)
     complete_session(
@@ -640,6 +664,145 @@ def test_written_fact_is_replaced_by_spoken_response_and_audited():
     assert call.status == ModelCallStatus.FAILED
     assert call.error_code == "response_not_conversational"
     assert call.prompt_version == "patient-answer-v5"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("model_answer", "used_codes", "saved_answer", "saved_codes"),
+    [
+        (
+            "差不多三年了，刷牙的时候会更疼。",
+            ["history.duration", "history.trigger"],
+            "差不多三年了，刷牙的时候会更疼。",
+            ["history.duration", "history.trigger"],
+        ),
+        ("具体是什么感觉，我说不太清。", [], "具体是什么感觉，我说不太清。", []),
+        ("我得的是慢性牙周炎。", ["history.duration"], "这个我说不太清。", []),
+    ],
+)
+def test_model_answers_once_with_all_disclosable_facts_and_scores_used_codes(
+    monkeypatch, model_answer, used_codes, saved_answer, saved_codes
+):
+    monkeypatch.setenv("LLM_PROVIDER", "deepseek")
+    monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid")
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_MODEL", "test-model")
+    requests = []
+
+    def complete_json(self, *, messages, **kwargs):
+        requests.append(json.loads(messages[-1]["content"]))
+        return JsonCompletion(
+            data={
+                "answer": model_answer,
+                "fact_codes": used_codes,
+                "intent": "patient_question",
+                "turn_type": "ask_patient",
+                "confidence": 1.0,
+            },
+            provider=self.provider,
+            model=self.model,
+            latency_ms=1,
+        )
+
+    monkeypatch.setattr(OpenAICompatibleJsonClient, "complete_json", complete_json)
+    _, student, assignment = make_exam_data(extra_facts=[
+        {"code": "history.trigger", "standard_fact": "刷牙时牙龈更疼"},
+        {"code": "history.treatment", "standard_fact": "洗过牙"},
+        {
+            "code": "teacher.hidden",
+            "standard_fact": "教师专用事实",
+            "disclosure_mode": "never",
+        },
+    ])
+    session = start_session(assignment=assignment, student=student).session
+    question = "疼了多久、什么时候更疼、具体是怎么个痛法？"
+    exchange = ask_patient(
+        session=session,
+        student=student,
+        content=question,
+        client_message_id="full_context_question_01",
+    )
+
+    [payload] = requests
+    assert payload["current_question"] == question
+    assert "医生您好，我的牙龈总是疼。" in {
+        entry["content"] for entry in payload["conversation_history"]
+    }
+    assert {fact["code"] for fact in payload["allowed_facts"]} == {
+        "history.duration", "history.trigger", "history.treatment",
+    }
+    assert "教师专用事实" not in str(payload)
+    assert "探诊易出血" not in str(payload)
+    assert exchange.patient_message.content == saved_answer
+    call = session.model_calls.get()
+    assert call.prompt_version == PATIENT_ANSWER_PROMPT_VERSION
+    assert call.matched_fact_codes == saved_codes
+    generate_assessment(session)
+    score = session.score_results.get(code="score.history.duration")
+    assert score.automatic_score == (2 if "history.duration" in saved_codes else 0)
+
+
+@pytest.mark.django_db
+def test_model_receives_the_whole_patient_narrative_without_fact_list(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "deepseek")
+    monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid")
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_MODEL", "test-model")
+    notes = "牙龈疼了三年，刷牙时更疼，以前洗过牙。\n\n患者记不清上次就诊时间。"
+    requests = []
+
+    def complete_json(self, *, messages, **kwargs):
+        requests.append(json.loads(messages[-1]["content"]))
+        return JsonCompletion(
+            data={"answer": "差不多三年了，刷牙时更疼。", "fact_codes": ["history.duration"]},
+            provider=self.provider,
+            model=self.model,
+            latency_ms=1,
+        )
+
+    monkeypatch.setattr(OpenAICompatibleJsonClient, "complete_json", complete_json)
+    _, student, assignment = make_exam_data(patient_notes=notes)
+    session = start_session(assignment=assignment, student=student).session
+    exchange = ask_patient(
+        session=session,
+        student=student,
+        content="疼了多久？什么时候更疼？",
+        client_message_id="narrative_question_01",
+    )
+
+    [payload] = requests
+    assert payload["patient_notes"] == notes
+    assert "allowed_facts" not in payload
+    assert exchange.patient_message.content == "差不多三年了，刷牙时更疼。"
+    assert session.model_calls.get().matched_fact_codes == []
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("pain_quality", ["", "牙龈有针扎一样的刺痛"])
+def test_pain_quality_question_does_not_disclose_prior_treatment(pain_quality):
+    facts = [
+        {"code": "history.treatment", "standard_fact": "做过洗牙及药物治疗，具体不详"},
+        {"code": "history.trigger", "standard_fact": "刷牙时牙龈更疼"},
+    ]
+    if pain_quality:
+        facts.append({"code": "history.pain_quality", "standard_fact": pain_quality})
+    _, student, assignment = make_exam_data(extra_facts=facts)
+    session = start_session(assignment=assignment, student=student).session
+
+    exchange = ask_patient(
+        session=session,
+        student=student,
+        content="具体是怎么个痛法？",
+        client_message_id="pain_quality_question_01",
+    )
+
+    route_call = session.model_calls.get(prompt_version=PATIENT_ROUTE_PROMPT_VERSION)
+    if pain_quality:
+        assert "针扎" in exchange.patient_message.content
+        assert route_call.matched_fact_codes == ["history.pain_quality"]
+    else:
+        assert exchange.patient_message.content == "具体是什么感觉，我也说不太清。"
+        assert route_call.matched_fact_codes == []
 
 
 @pytest.mark.django_db

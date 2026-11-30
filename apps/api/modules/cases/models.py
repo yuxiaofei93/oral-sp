@@ -148,6 +148,7 @@ class CaseVersion(models.Model):
         default=PatientPromptMode.DEFAULT,
     )
     patient_prompt = models.TextField(blank=True, validators=[MaxLengthValidator(8000)])
+    patient_notes = models.TextField(blank=True, null=True)
     patient_follow_up_mode = models.CharField(
         max_length=16,
         choices=PatientFollowUpMode.choices,

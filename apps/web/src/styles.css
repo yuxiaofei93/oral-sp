@@ -650,6 +650,15 @@ h1 {
   background: #e4ecf4;
 }
 
+.patient-portrait {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background-repeat: no-repeat;
+  background-size: 400% 400%;
+}
+
 .patient-avatar svg {
   width: 24px;
   fill: none;
@@ -861,6 +870,11 @@ h1 {
   gap: 7px;
   padding-left: 24px;
   color: #3d4f62;
+}
+
+.case-editor .patient-follow-up-config :is(ol, ol + p) {
+  font-size: 16px;
+  line-height: 1.6;
 }
 
 .physical-exam-media__confirmation {
@@ -2417,6 +2431,63 @@ h1 {
   min-height: auto;
 }
 
+.patient-portrait-picker {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.patient-portrait-picker legend {
+  margin-bottom: 7px;
+  padding: 0;
+  color: #304050;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.patient-portrait-picker__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.form-grid .patient-portrait-picker__options label {
+  display: flex;
+  min-width: 88px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  padding: 8px;
+  border: 1px solid #cad2da;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.form-grid .patient-portrait-picker__options input {
+  width: 16px;
+  min-height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--clinical-action);
+}
+
+.patient-portrait-picker__options label:has(input:checked) {
+  border-color: var(--clinical-action);
+  background: #e4ecf4;
+}
+
+.patient-portrait-picker__options label:has(input:focus-visible) {
+  outline: 2px solid var(--clinical-focus);
+  outline-offset: 2px;
+}
+
+.patient-portrait-picker__options .patient-portrait {
+  width: 64px;
+  height: 64px;
+  border-radius: 8px;
+}
+
 .prompt-template-actions {
   display: flex;
   align-items: center;
@@ -2458,6 +2529,16 @@ h1 {
 
 .case-editor {
   padding-bottom: 112px;
+}
+
+.case-editor :is(button, .button) {
+  font-size: 15px;
+}
+
+.case-editor :is(input:not([type="checkbox"], [type="file"]), textarea, select) {
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 400;
 }
 
 .case-editor__floating-save {
@@ -2513,6 +2594,7 @@ h1 {
 .editor-steps a {
   display: flex;
   align-items: center;
+  font-size: 15px;
   gap: 10px;
   border: 1px solid transparent;
   border-radius: 11px;

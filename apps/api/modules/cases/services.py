@@ -14,6 +14,7 @@ from .models import (
     CaseFact,
     CaseVersion,
     DiagnosisRule,
+    DisclosureMode,
     PatientFollowUpMode,
     PatientFollowUpTemplate,
     PatientProfile,
@@ -132,6 +133,16 @@ def create_case_with_draft(*, title_internal: str, user) -> Case:
         return case
 
 
+def patient_notes(version: CaseVersion) -> str:
+    if version.patient_notes is not None:
+        return version.patient_notes
+    return "\n\n".join(
+        fact.patient_expression
+        for fact in version.facts.all()
+        if fact.disclosure_mode != DisclosureMode.NEVER
+    )
+
+
 def update_draft(*, draft: CaseVersion, data: dict) -> CaseVersion:
     expected_updated_at: datetime | None = data.pop("expected_updated_at", None)
     nested = {
@@ -240,6 +251,8 @@ def draft_content(draft: CaseVersion) -> dict:
     profile = draft.patient_profile
     content = {field: _json_value(getattr(draft, field)) for field in scalar_fields}
     content["patient_prompt"] = effective_patient_style(draft)
+    if draft.patient_notes is not None:
+        content["patient_notes"] = draft.patient_notes
     follow_up_questions, follow_up_closing = effective_patient_follow_up(draft)
     content["patient_follow_up_questions"] = follow_up_questions
     content["patient_follow_up_closing_text"] = follow_up_closing
@@ -283,8 +296,8 @@ def publish_draft(*, draft: CaseVersion, user) -> PublishResult:
         )
         if not locked.patient_profile.opening_statement.strip():
             raise PublishValidationError("发布前必须填写患者开场白。")
-        if not locked.facts.exists():
-            raise PublishValidationError("发布前至少需要一条病情信息。")
+        if not patient_notes(locked).strip():
+            raise PublishValidationError("发布前必须填写患者病情资料。")
         physical_exam, _ = PhysicalExam.objects.get_or_create(version=locked)
         if not physical_exam.findings_text.strip():
             raise PublishValidationError("发布前必须填写口腔体格检查所见。")
@@ -321,6 +334,7 @@ def publish_draft(*, draft: CaseVersion, user) -> PublishResult:
             enabled_stages=locked.enabled_stages,
             patient_prompt_mode=locked.patient_prompt_mode,
             patient_prompt=patient_prompt,
+            patient_notes=locked.patient_notes,
             patient_follow_up_mode=locked.patient_follow_up_mode,
             patient_follow_up_questions=patient_follow_up_questions,
             patient_follow_up_closing_text=patient_follow_up_closing,

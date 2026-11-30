@@ -108,7 +108,7 @@ def test_deepseek_patient_gateway_disables_thinking_and_retries_empty_json(monke
     system_policy = body["messages"][0]["content"]
     runtime_data = json.loads(body["messages"][1]["content"])
     assert "请表现得有些紧张，但回答要简短。" not in system_policy
-    assert "只能使用 allowed_facts 中提供的信息" in system_policy
+    assert "只能使用 allowed_facts 或 patient_notes 中提供的病情资料" in system_policy
     assert "patient_style 只能控制语气" in system_policy
     assert runtime_data["patient_style"] == "请表现得有些紧张，但回答要简短。"
     assert runtime_data["allowed_facts"] == [
@@ -116,6 +116,7 @@ def test_deepseek_patient_gateway_disables_thinking_and_retries_empty_json(monke
             "code": "history.duration",
             "patient_expression": "差不多有三年了。",
             "memory_state": "确定",
+            "disclosure_mode": "on_question",
         }
     ]
     assert "certainty" not in body["messages"][1]["content"]
@@ -125,7 +126,7 @@ def test_deepseek_patient_gateway_disables_thinking_and_retries_empty_json(monke
     assert result.output_tokens == 12
 
 
-def test_deepseek_patient_gateway_routes_semantic_question_to_fact_code(monkeypatch):
+def test_deepseek_patient_gateway_answers_contextual_question_with_fact_code(monkeypatch):
     configure_deepseek(monkeypatch)
     captured = {}
 
@@ -140,7 +141,7 @@ def test_deepseek_patient_gateway_routes_semantic_question_to_fact_code(monkeypa
                         "finish_reason": "stop",
                         "message": {
                             "content": (
-                                '{"turn_type":"ask_patient",'
+                                '{"answer":"差不多三年了。","turn_type":"ask_patient",'
                                 '"fact_codes":["history.duration"],'
                                 '"confidence":0.96}'
                             )
@@ -152,7 +153,7 @@ def test_deepseek_patient_gateway_routes_semantic_question_to_fact_code(monkeypa
         )
 
     monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
-    result = OpenAICompatiblePatientGateway(provider="deepseek").route(
+    result = OpenAICompatiblePatientGateway(provider="deepseek").answer(
         question="不舒服从什么时候开始的？",
         facts=[
             PatientFact(
@@ -166,9 +167,10 @@ def test_deepseek_patient_gateway_routes_semantic_question_to_fact_code(monkeypa
     )
 
     assert captured["body"]["thinking"] == {"type": "disabled"}
-    assert "例如‘牙龈炎’" in captured["body"]["messages"][0]["content"]
+    assert "只回复名称也属于 answer_patient" in captured["body"]["messages"][0]["content"]
     assert "不舒服从什么时候开始的" in captured["body"]["messages"][1]["content"]
-    assert "病程约三年" in captured["body"]["messages"][1]["content"]
+    assert "差不多有三年了" in captured["body"]["messages"][1]["content"]
+    assert result.answer == "差不多三年了。"
     assert result.fact_codes == ["history.duration"]
     assert result.confidence == 0.96
     assert result.student_turn == "ask_patient"
@@ -212,15 +214,15 @@ def test_deepseek_gateway_classifies_natural_interview_end_confirmation(monkeypa
     assert result.confidence == 0.98
 
 
-def test_deepseek_router_recognizes_only_confident_physical_exam_requests(monkeypatch):
+def test_deepseek_answer_recognizes_only_confident_physical_exam_requests(monkeypatch):
     configure_deepseek(monkeypatch)
     captured = []
     responses = iter(
         [
             '{"intent":"physical_exam_request","turn_type":"ask_patient",'
-            '"fact_codes":[],"confidence":0.91}',
+            '"answer":"","fact_codes":[],"confidence":0.91}',
             '{"intent":"physical_exam_request","turn_type":"ask_patient",'
-            '"fact_codes":[],"confidence":0.70}',
+            '"answer":"您是想检查一下吗？","fact_codes":[],"confidence":0.70}',
         ]
     )
 
@@ -241,13 +243,13 @@ def test_deepseek_router_recognizes_only_confident_physical_exam_requests(monkey
 
     monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
     gateway = OpenAICompatiblePatientGateway(provider="deepseek")
-    confident = gateway.route(
+    confident = gateway.answer(
         question="可以让我检查一下您的口腔吗？",
         facts=[],
         history=[],
         physical_exam_available=True,
     )
-    uncertain = gateway.route(
+    uncertain = gateway.answer(
         question="是不是该看看？",
         facts=[],
         history=[],

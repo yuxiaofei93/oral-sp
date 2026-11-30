@@ -23,10 +23,12 @@ from .gateways import (
     INTERVIEW_END_CONFIRM_ACTION,
     INTERVIEW_END_CONTINUE_ACTION,
     INTERVIEW_END_PROMPT_VERSION,
+    PAIN_QUALITY_QUESTION,
     PATIENT_ANSWER_PROMPT_VERSION,
     PATIENT_FOLLOW_UP_PROMPT_VERSION,
     PATIENT_ROUTE_PROMPT_VERSION,
     PHYSICAL_EXAM_INTENT,
+    RULE_BASED_ANSWER_PROMPT_VERSION,
     STUDENT_TURN_ANSWER_PATIENT,
     FollowUpResult,
     GatewayError,
@@ -461,6 +463,7 @@ def _save_patient_response(
     hashed_request: str,
     call_status: str,
     call_error: str = "",
+    prompt_version: str = RULE_BASED_ANSWER_PROMPT_VERSION,
 ) -> Message:
     with transaction.atomic():
         locked_session = SimulationSession.objects.select_for_update().get(
@@ -482,7 +485,7 @@ def _save_patient_response(
                 student_message=locked_student,
                 provider=result.provider,
                 model=result.model,
-                prompt_version=PATIENT_ANSWER_PROMPT_VERSION,
+                prompt_version=prompt_version,
                 request_hash=hashed_request,
                 matched_fact_codes=result.fact_codes,
                 status=ModelCallStatus.FAILED,
@@ -511,7 +514,7 @@ def _save_patient_response(
             patient_message=patient_message,
             provider=result.provider,
             model=result.model,
-            prompt_version=PATIENT_ANSWER_PROMPT_VERSION,
+            prompt_version=prompt_version,
             request_hash=hashed_request,
             matched_fact_codes=result.fact_codes,
             status=call_status,
@@ -526,19 +529,22 @@ def _save_patient_response(
 def _save_routing_call(
     *,
     student_message: Message,
-    result: RoutingResult,
+    result: RoutingResult | GatewayResult,
     hashed_request: str,
     status: str,
     error_code: str = "",
 ) -> None:
+    is_combined_response = isinstance(result, GatewayResult)
     ModelCall.objects.create(
         session=student_message.session,
         student_message=student_message,
         provider=result.provider,
         model=result.model,
-        prompt_version=PATIENT_ROUTE_PROMPT_VERSION,
+        prompt_version=(
+            PATIENT_ANSWER_PROMPT_VERSION if is_combined_response else PATIENT_ROUTE_PROMPT_VERSION
+        ),
         request_hash=hashed_request,
-        matched_fact_codes=result.fact_codes,
+        matched_fact_codes=[] if is_combined_response else result.fact_codes,
         routed_intent=result.intent,
         route_confidence=result.confidence,
         status=status,
@@ -1230,7 +1236,8 @@ def ask_patient(
             interaction_type="patient_answer",
         )
 
-    facts = _patient_facts(session)
+    patient_notes = session.case_version.patient_notes
+    facts = _patient_facts(session) if patient_notes is None else []
     history = _conversation_history(session=session, current_message=student_message)
     patient_gateway = gateway
     interview_status = SimulationSession.objects.values_list(
@@ -1255,32 +1262,58 @@ def ask_patient(
         )
     except PhysicalExam.DoesNotExist:
         physical_exam_available = False
-    route_hash = request_hash(
+    fact_by_code = {fact.code: fact for fact in facts}
+    patient_style = effective_patient_style(session.case_version)
+    full_context = False
+    result = None
+    prepared_hash = request_hash(
         question=content,
         facts=facts,
         history=history,
         physical_exam_available=physical_exam_available,
     )
-    fact_by_code = {fact.code: fact for fact in facts}
     try:
         patient_gateway = patient_gateway or get_patient_gateway()
-        route = patient_gateway.route(
-            question=content,
-            facts=facts,
-            history=history,
-            physical_exam_available=physical_exam_available,
-        )
-        if not set(route.fact_codes).issubset(fact_by_code):
-            raise GatewayError(
-                "患者语义路由返回了未知事实。",
-                code="invalid_route_facts",
+        full_context = patient_gateway.answers_with_full_context
+        if full_context:
+            profile = getattr(session.case_version, "patient_profile", None)
+            if profile and profile.opening_statement.strip():
+                history = [
+                    {"role": MessageRole.PATIENT, "content": profile.opening_statement.strip()},
+                    *history,
+                ]
+            prepared_hash = request_hash(
+                question=content,
+                facts=facts,
+                history=history,
+                patient_style=patient_style,
+                physical_exam_available=physical_exam_available,
+                patient_notes=patient_notes,
             )
-        _save_routing_call(
-            student_message=student_message,
-            result=route,
-            hashed_request=route_hash,
-            status=ModelCallStatus.SUCCEEDED,
-        )
+            result = patient_gateway.answer(
+                question=content,
+                facts=facts,
+                history=history,
+                patient_style=patient_style,
+                physical_exam_available=physical_exam_available,
+                patient_notes=patient_notes,
+            )
+            turn = result
+        else:
+            turn = patient_gateway.route(
+                question=content,
+                facts=facts,
+                history=history,
+                physical_exam_available=physical_exam_available,
+            )
+            if not set(turn.fact_codes).issubset(fact_by_code):
+                raise GatewayError("患者规则路由返回了未知事实。", code="invalid_route_facts")
+            _save_routing_call(
+                student_message=student_message,
+                result=turn,
+                hashed_request=prepared_hash,
+                status=ModelCallStatus.SUCCEEDED,
+            )
     except GatewayError as error:
         student_message.response_status = ResponseStatus.FAILED
         student_message.error_code = error.code
@@ -1296,16 +1329,25 @@ def ask_patient(
             model=(
                 getattr(client, "model", "") or os.environ.get("LLM_MODEL", "unavailable")
             ),
-            prompt_version=PATIENT_ROUTE_PROMPT_VERSION,
-            request_hash=route_hash,
+            prompt_version=(
+                PATIENT_ANSWER_PROMPT_VERSION if full_context else PATIENT_ROUTE_PROMPT_VERSION
+            ),
+            request_hash=prepared_hash,
             matched_fact_codes=[],
             status=ModelCallStatus.FAILED,
             error_code=error.code,
         )
-        raise ModelUnavailableError("患者语义理解模型暂时不可用，请稍后重试。") from error
+        raise ModelUnavailableError("患者模型暂时不可用，请稍后重试。") from error
 
     if interview_status == InterviewStatus.AWAITING_END_CONFIRMATION:
-        if route.student_turn == STUDENT_TURN_ANSWER_PATIENT:
+        if turn.student_turn == STUDENT_TURN_ANSWER_PATIENT:
+            if result is not None:
+                _save_routing_call(
+                    student_message=student_message,
+                    result=result,
+                    hashed_request=prepared_hash,
+                    status=ModelCallStatus.SUCCEEDED,
+                )
             end_outcome = _decide_interview_end(
                 gateway=patient_gateway,
                 response=content.strip(),
@@ -1317,7 +1359,18 @@ def ask_patient(
             )
         _resume_interview_after_end_confirmation(session=session)
 
-    if route.intent == PHYSICAL_EXAM_INTENT and route.confidence >= 0.75:
+    if (
+        physical_exam_available
+        and turn.intent == PHYSICAL_EXAM_INTENT
+        and turn.confidence >= 0.75
+    ):
+        if result is not None:
+            _save_routing_call(
+                student_message=student_message,
+                result=result,
+                hashed_request=prepared_hash,
+                status=ModelCallStatus.SUCCEEDED,
+            )
         follow_up_outcome = None
         if not PhysicalExamRelease.objects.filter(session=session).exists():
             questions, closing_text = effective_patient_follow_up(session.case_version)
@@ -1346,13 +1399,9 @@ def ask_patient(
             interaction_type,
         )
 
-    # A semantic router can occasionally treat a terse diagnosis or plan (for
-    # example, "牙龈炎") as a new patient question. While a patient follow-up is
-    # pending, an empty fact route plus no question-like language is safer to
-    # handle as the doctor's answer. _patient_follow_up_exchange still verifies
-    # the server-side progress state, so this does not affect ordinary turns.
-    should_continue_follow_up = route.student_turn == STUDENT_TURN_ANSWER_PATIENT or (
-        not route.fact_codes and not student_turn_asks_patient(content)
+    # Rule-based gateways can miss terse diagnoses and plans during follow-up.
+    should_continue_follow_up = turn.student_turn == STUDENT_TURN_ANSWER_PATIENT or (
+        not full_context and not turn.fact_codes and not student_turn_asks_patient(content)
     )
     if should_continue_follow_up:
         follow_up_exchange = _patient_follow_up_exchange(
@@ -1362,12 +1411,23 @@ def ask_patient(
             gateway=patient_gateway,
         )
         if follow_up_exchange:
+            if result is not None:
+                _save_routing_call(
+                    student_message=student_message,
+                    result=result,
+                    hashed_request=prepared_hash,
+                    status=ModelCallStatus.SUCCEEDED,
+                )
             return follow_up_exchange
 
-    selected_facts = [fact_by_code[code] for code in route.fact_codes]
-    if not selected_facts:
+    answer_facts = facts if full_context else [fact_by_code[code] for code in turn.fact_codes]
+    if result is None and not answer_facts:
         result = GatewayResult(
-            answer="这个我不太清楚。要不我们还是聊聊我这次口腔不舒服的情况吧。",
+            answer=(
+                "具体是什么感觉，我也说不太清。"
+                if PAIN_QUALITY_QUESTION.search(content)
+                else "这个我不太清楚。要不我们还是聊聊我这次口腔不舒服的情况吧。"
+            ),
             fact_codes=[],
             provider="rules",
             model="unknown-fact-policy-v2",
@@ -1386,54 +1446,58 @@ def ask_patient(
             "patient_answer",
         )
 
-    patient_style = effective_patient_style(session.case_version)
-    try:
-        result = patient_gateway.answer(
-            question=content,
-            facts=selected_facts,
-            history=history,
-            patient_style=patient_style,
-        )
-    except GatewayError as error:
-        student_message.response_status = ResponseStatus.FAILED
-        student_message.error_code = error.code
-        student_message.save(update_fields=["response_status", "error_code"])
-        client = getattr(patient_gateway, "client", None)
-        ModelCall.objects.create(
-            session=session,
-            student_message=student_message,
-            provider=(
-                getattr(client, "provider", "")
-                or os.environ.get("LLM_PROVIDER", "unavailable")
-            ),
-            model=(
-                getattr(client, "model", "") or os.environ.get("LLM_MODEL", "unavailable")
-            ),
-            prompt_version=PATIENT_ANSWER_PROMPT_VERSION,
-            request_hash=request_hash(
+    if result is None:
+        try:
+            result = patient_gateway.answer(
                 question=content,
-                facts=selected_facts,
+                facts=answer_facts,
                 history=history,
                 patient_style=patient_style,
-            ),
-            matched_fact_codes=[fact.code for fact in selected_facts],
-            status=ModelCallStatus.FAILED,
-            error_code=error.code,
-        )
-        raise ModelUnavailableError("患者模型暂时不可用，请稍后重试。") from error
+            )
+        except GatewayError as error:
+            student_message.response_status = ResponseStatus.FAILED
+            student_message.error_code = error.code
+            student_message.save(update_fields=["response_status", "error_code"])
+            client = getattr(patient_gateway, "client", None)
+            ModelCall.objects.create(
+                session=session,
+                student_message=student_message,
+                provider=(
+                    getattr(client, "provider", "")
+                    or os.environ.get("LLM_PROVIDER", "unavailable")
+                ),
+                model=(
+                    getattr(client, "model", "") or os.environ.get("LLM_MODEL", "unavailable")
+                ),
+                prompt_version=RULE_BASED_ANSWER_PROMPT_VERSION,
+                request_hash=request_hash(
+                    question=content,
+                    facts=answer_facts,
+                    history=history,
+                    patient_style=patient_style,
+                ),
+                matched_fact_codes=[fact.code for fact in answer_facts],
+                status=ModelCallStatus.FAILED,
+                error_code=error.code,
+            )
+            raise ModelUnavailableError("患者模型暂时不可用，请稍后重试。") from error
 
-    allowed_codes = {fact.code for fact in selected_facts}
-    response_not_conversational = answer_repeats_written_fact(result.answer, selected_facts)
+    allowed_codes = {fact.code for fact in answer_facts}
+    response_not_conversational = answer_repeats_written_fact(result.answer, answer_facts)
     response_validation_failed = (
-        not result.fact_codes
+        (not full_context and not result.fact_codes)
         or not set(result.fact_codes).issubset(allowed_codes)
         or _diagnosis_leaked(session, result.answer)
     )
     invalid = response_validation_failed or response_not_conversational
     if invalid:
         result = GatewayResult(
-            answer=spoken_patient_fallback(selected_facts, question=content),
-            fact_codes=[fact.code for fact in selected_facts],
+            answer=(
+                "这个我说不太清。"
+                if full_context
+                else spoken_patient_fallback(answer_facts, question=content)
+            ),
+            fact_codes=[] if full_context else [fact.code for fact in answer_facts],
             provider=result.provider,
             model=result.model,
             latency_ms=result.latency_ms,
@@ -1453,14 +1517,17 @@ def ask_patient(
     patient_message = _save_patient_response(
         student_message=student_message,
         result=result,
-        hashed_request=request_hash(
+        hashed_request=prepared_hash if full_context else request_hash(
             question=content,
-            facts=selected_facts,
+            facts=answer_facts,
             history=history,
             patient_style=patient_style,
         ),
         call_status=call_status,
         call_error=call_error,
+        prompt_version=(
+            PATIENT_ANSWER_PROMPT_VERSION if full_context else RULE_BASED_ANSWER_PROMPT_VERSION
+        ),
     )
     return ExchangeResult(student_message, patient_message, reused, "patient_answer")
 

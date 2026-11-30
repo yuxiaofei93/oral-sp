@@ -140,6 +140,7 @@ export type CaseDraft = {
   patient_profile: PatientProfile
   physical_exam: PhysicalExam
   facts: CaseFact[]
+  patient_notes: string
   tests: CaseTest[]
   diagnosis_rules: DiagnosisRule[]
   scoring_items: ScoringItem[]
@@ -253,6 +254,7 @@ export type SimulationSession = {
   assignment_id: string
   assignment_title: string
   patient_name: string
+  patient_avatar_asset_id?: string
   opening_statement: string
   status: 'active' | 'completed' | 'expired'
   stage: SessionStage
@@ -490,6 +492,7 @@ export class ApiError extends Error {
 const validationFieldLabels: Record<string, string> = {
   patient_profile: '患者身份',
   facts: '病情信息',
+  patient_notes: '病情资料',
   physical_exam: '口腔体格检查',
   tests: '辅助检查资料',
   diagnosis_rules: '诊断规则',

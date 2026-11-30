@@ -57,6 +57,7 @@ const draft: CaseDraft = {
     attachments: [],
   },
   facts: [],
+  patient_notes: '',
   tests: [],
   diagnosis_rules: [],
   scoring_items: [],
@@ -81,16 +82,11 @@ describe('CaseEditor', () => {
         expect(init?.method).toBe('PATCH')
         expect(init?.headers).toMatchObject({ 'X-CSRFToken': 'case-csrf' })
         expect(String(init?.body)).toContain('expected_updated_at')
-        const savedFacts = (body.facts as Array<Record<string, unknown>>).map((fact, index) => ({
-          ...fact,
-          id: index + 100,
-        }))
         return Promise.resolve(
           new Response(
             JSON.stringify({
               ...draft,
               ...body,
-              facts: savedFacts,
               updated_at: '2026-08-04T00:01:00Z',
             }),
             { status: 200 },
@@ -107,7 +103,7 @@ describe('CaseEditor', () => {
     expect(screen.getByRole('heading', { name: 'AI 患者表达风格' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: '教学设置' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: '患者身份与表达方式' })).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '患者信息 [0点]' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '患者病情资料' })).toBeInTheDocument()
     expect(screen.queryByText('每个事实都是独立信息点。AI 只能围绕这些事实回答，未定义内容不得补齐。')).not.toBeInTheDocument()
     const physicalExamHeading = screen.getByRole('heading', { name: '口腔体格检查' })
     const patientFollowUpHeading = screen.getByRole('heading', { name: '检查后患者提问' })
@@ -142,6 +138,15 @@ describe('CaseEditor', () => {
     expect(screen.getByLabelText('患者表达风格')).toHaveValue('默认患者表达风格。')
     expect(screen.getByLabelText('患者表达风格')).toHaveAttribute('readonly')
 
+    expect(screen.getAllByRole('radio')).toHaveLength(5)
+    fireEvent.change(screen.getByLabelText('年龄'), { target: { value: '67' } })
+    fireEvent.change(screen.getByLabelText('性别'), { target: { value: 'female' } })
+    expect(screen.getAllByRole('radio')).toHaveLength(3)
+    fireEvent.click(screen.getByRole('radio', { name: '头像 2' }))
+    expect(screen.getByRole('radio', { name: '头像 2' })).toBeChecked()
+    fireEvent.change(screen.getByLabelText('年龄'), { target: { value: '39' } })
+    expect(screen.getByRole('radio', { name: '原选头像' })).toBeChecked()
+
     fireEvent.change(screen.getByLabelText('表达风格来源'), { target: { value: 'custom' } })
     expect(screen.getByLabelText('患者表达风格')).not.toHaveAttribute('readonly')
     fireEvent.change(screen.getByLabelText('患者表达风格'), {
@@ -160,29 +165,25 @@ describe('CaseEditor', () => {
       target: { value: '好的，谢谢医生。' },
     })
 
-    fireEvent.click(screen.getByRole('button', { name: '添加事实信息点' }))
-    expect(screen.getByRole('heading', { name: '患者信息 [1点]' })).toBeInTheDocument()
-    expect(screen.getByText('信息点 1')).toBeInTheDocument()
-    expect(screen.queryByLabelText('信息点编码')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('标准事实')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('患者口语表达')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('分类')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('病例未提供时的回答')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('事实点分值')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('必问信息点')).not.toBeInTheDocument()
-    expect(screen.getByText('填写患者病情相关信息，AI 会在问诊中以患者口吻自然表达。')).toBeInTheDocument()
-    const factContentInput = screen.getByLabelText('内容')
-    fireEvent.change(factContentInput, { target: { value: '病程约三年' } })
+    expect(screen.getByRole('heading', { name: '患者病情资料' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '添加事实信息点' })).not.toBeInTheDocument()
+    const factContentInput = screen.getByLabelText('病情资料')
+    fireEvent.change(factContentInput, { target: { value: '病程约三年。刷牙时更痛。\n\n以前洗过牙。' } })
     factContentInput.focus()
     expect(screen.queryByLabelText('语义路由提示词（可选，逗号分隔）')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('典型同义问法（可选，逗号分隔）')).not.toBeInTheDocument()
     await waitFor(() => expect(savedBodies).toHaveLength(1), { timeout: 2000 })
     await waitFor(() => expect(screen.getByText('已自动保存')).toBeInTheDocument())
-    expect(screen.getByLabelText('内容')).toBe(factContentInput)
+    expect(screen.getByLabelText('病情资料')).toBe(factContentInput)
     expect(factContentInput).toHaveFocus()
     expect(savedBodies[0]).toMatchObject({
       title_internal: '牙龈疼痛教学病例',
-      patient_profile: draft.patient_profile,
+      patient_profile: {
+        ...draft.patient_profile,
+        age: 39,
+        sex: 'female',
+        avatar_asset_id: 'portrait-senior-female-2',
+      },
       patient_prompt_mode: 'custom',
       patient_prompt: '请让患者回答得更简短。',
       patient_follow_up_mode: 'custom',
@@ -192,20 +193,17 @@ describe('CaseEditor', () => {
         '我还需要做什么化验或者检查吗？',
       ],
       patient_follow_up_closing_text: '好的，谢谢医生。',
-      facts: [{
-        code: 'fact.1',
-        standard_fact: '病程约三年',
-        patient_expression: '病程约三年',
-      }],
+      patient_notes: '病程约三年。刷牙时更痛。\n\n以前洗过牙。',
       tests: [],
       diagnosis_rules: [],
       scoring_items: [],
     })
+    expect(savedBodies[0]).not.toHaveProperty('facts')
     expect(savedBodies[0]).not.toHaveProperty('default_patient_prompt')
     expect(savedBodies[0]).not.toHaveProperty('effective_patient_prompt')
   })
 
-  it('shows nested draft validation errors with section and item context', async () => {
+  it('shows patient notes validation errors with the field label', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       const url = String(input)
       if (url.endsWith('/csrf/')) {
@@ -215,12 +213,7 @@ describe('CaseEditor', () => {
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              facts: [
-                {
-                  standard_fact: ['该字段不能为空。'],
-                  patient_expression: ['该字段不能为空。'],
-                },
-              ],
+              patient_notes: ['病情资料格式错误。'],
             }),
             { status: 400 },
           ),
@@ -230,10 +223,10 @@ describe('CaseEditor', () => {
     })
 
     render(<CaseEditor initialDraft={draft} onClose={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: '添加事实信息点' }))
+    fireEvent.change(screen.getByLabelText('病情资料'), { target: { value: '病程约三年。' } })
 
     expect(await screen.findByText(
-      '病情信息 1 / 内容：该字段不能为空。',
+      '病情资料：病情资料格式错误。',
       {},
       { timeout: 2000 },
     )).toBeInTheDocument()
@@ -274,7 +267,7 @@ describe('CaseEditor', () => {
     })
 
     render(<CaseEditor initialDraft={draft} onClose={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: '添加事实信息点' }))
+    fireEvent.change(screen.getByLabelText('病情资料'), { target: { value: '病程约三年。' } })
     fireEvent.click(screen.getByLabelText('我确认上传资料已获授权并完成脱敏'))
     const file = new File(['image'], '口内照.jpg', { type: 'image/jpeg' })
     fireEvent.change(screen.getByLabelText('添加检查图片'), {
