@@ -248,7 +248,7 @@ export function TeacherResponses({
       <header className="workspace-header">
         <div>
           <button className="text-button" type="button" onClick={onClose}>← 返回问诊任务</button>
-          <h2 id="assignment-responses-title">{assignment.title} · 学员练习记录</h2>
+          <h2 id="assignment-responses-title">{assignment.title}</h2>
         </div>
       </header>
       {error && <p className="form-error">{error}</p>}
