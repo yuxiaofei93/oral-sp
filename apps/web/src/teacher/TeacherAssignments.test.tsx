@@ -77,5 +77,7 @@ describe('TeacherAssignments', () => {
     expect(screen.getByRole('button', { name: '结束任务' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '作答进度 共 12 人' })).toBeInTheDocument()
     expect(screen.getByText('未开始').parentElement).toHaveTextContent('未开始12')
+    expect(screen.getByText(/^发布于 /)).toHaveAttribute('datetime', '2026-08-04T00:00:00Z')
+    expect(screen.getByText(/^截止于 /)).toBeInTheDocument()
   })
 })

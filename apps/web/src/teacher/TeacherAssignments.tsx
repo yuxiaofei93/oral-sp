@@ -208,7 +208,10 @@ export function TeacherAssignments() {
                 </dl>
               </div>
               <footer className="exam-list__footer">
-                <time dateTime={assignment.deadline_at}>截止于 {new Date(assignment.deadline_at).toLocaleString('zh-CN')}</time>
+                <div className="exam-list__dates">
+                  <time dateTime={assignment.created_at}>发布于 {new Date(assignment.created_at).toLocaleString('zh-CN')}</time>
+                  <time dateTime={assignment.deadline_at}>截止于 {new Date(assignment.deadline_at).toLocaleString('zh-CN')}</time>
+                </div>
                 <div className="exam-list__actions">
                   <PageLink className="button button--link" href={pageUrl('teacher', `assignments/${assignment.id}/responses`)}>查看学生答卷</PageLink>
                   {assignment.status === 'open' && <button className="button button--secondary" type="button" disabled={loading} onClick={() => closeAssignment(assignment)}>结束任务</button>}

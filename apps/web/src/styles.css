@@ -2175,6 +2175,12 @@ h1 {
   font-size: 13px;
 }
 
+.exam-list__dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
 .exam-list__actions {
   flex-wrap: wrap;
   gap: 8px;
