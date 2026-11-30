@@ -19,16 +19,6 @@ from .prompts import (
 )
 
 
-def default_enabled_stages() -> list[str]:
-    return [
-        "interview",
-        "history_summary",
-        "initial_reasoning",
-        "test_selection",
-        "final_reasoning",
-    ]
-
-
 class Case(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     code = models.CharField(
@@ -136,19 +126,17 @@ class CaseVersion(models.Model):
         choices=Difficulty.choices,
         default=Difficulty.INTERMEDIATE,
     )
-    is_exam_mode = models.BooleanField(default=True)
     time_limit_minutes = models.PositiveSmallIntegerField(
         default=20,
         validators=[MinValueValidator(1), MaxValueValidator(240)],
     )
-    enabled_stages = models.JSONField(default=default_enabled_stages)
     patient_prompt_mode = models.CharField(
         max_length=16,
         choices=PatientPromptMode.choices,
         default=PatientPromptMode.DEFAULT,
     )
     patient_prompt = models.TextField(blank=True, validators=[MaxLengthValidator(8000)])
-    patient_notes = models.TextField(blank=True, null=True)
+    patient_notes = models.TextField(blank=True, default="")
     patient_follow_up_mode = models.CharField(
         max_length=16,
         choices=PatientFollowUpMode.choices,
@@ -352,44 +340,6 @@ class PhysicalExamAsset(VersionOwnedModel):
                 fields=["physical_exam", "stored_asset"],
                 name="unique_physical_exam_asset",
             )
-        ]
-
-
-class DisclosureMode(models.TextChoices):
-    ACTIVE = "active", "主动披露"
-    ON_QUESTION = "on_question", "被问到后披露"
-    NEVER = "never", "患者角色禁止披露"
-
-
-class FactCertainty(models.TextChoices):
-    CERTAIN = "certain", "确定"
-    VAGUE = "vague", "模糊"
-    FORGOTTEN = "forgotten", "记不清"
-    NOT_UNDERSTOOD = "not_understood", "不理解"
-
-
-class CaseFact(VersionOwnedModel):
-    version = models.ForeignKey(CaseVersion, on_delete=models.CASCADE, related_name="facts")
-    code = models.CharField(max_length=80)
-    standard_fact = models.TextField()
-    patient_expression = models.TextField()
-    disclosure_mode = models.CharField(
-        max_length=24,
-        choices=DisclosureMode.choices,
-        default=DisclosureMode.ON_QUESTION,
-    )
-    certainty = models.CharField(
-        max_length=24,
-        choices=FactCertainty.choices,
-        default=FactCertainty.CERTAIN,
-    )
-    teacher_notes = models.TextField(blank=True)
-    display_order = models.PositiveIntegerField(default=0)
-
-    class Meta:
-        ordering = ["display_order", "id"]
-        constraints = [
-            models.UniqueConstraint(fields=["version", "code"], name="unique_fact_code_version"),
         ]
 
 

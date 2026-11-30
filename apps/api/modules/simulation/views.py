@@ -202,6 +202,7 @@ class TeacherAssignmentOptionView(APIView):
             case__is_active=True,
             version_number=Subquery(latest_version_number),
             physical_exam__findings_text__regex=r"\S",
+            patient_notes__regex=r"\S",
         ).select_related("case")
         class_groups = ClassGroup.objects.filter(is_active=True).annotate(
             student_count=Count("memberships", distinct=True)

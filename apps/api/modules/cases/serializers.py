@@ -1,10 +1,12 @@
 from rest_framework import serializers
 
+from modules.simulation.models import CASE_RECORD_FIELDS
+
 from .models import (
     Case,
-    CaseFact,
     CaseVersion,
     DiagnosisRule,
+    EvaluationMethod,
     PatientFollowUpMode,
     PatientFollowUpTemplate,
     PatientProfile,
@@ -21,7 +23,6 @@ from .services import (
     default_patient_style,
     effective_patient_follow_up,
     effective_patient_style,
-    patient_notes,
 )
 
 
@@ -76,7 +77,7 @@ class PhysicalExamAssetSerializer(serializers.ModelSerializer):
 
     def get_content_url(self, link: PhysicalExamAsset) -> str:
         return (
-            f"/api/teacher/cases/{link.version.case_id}/draft/"
+            f"/oral-sp/api/teacher/cases/{link.version.case_id}/draft/"
             f"physical-exam/assets/{link.id}/content/"
         )
 
@@ -111,21 +112,6 @@ class PhysicalExamSerializer(serializers.ModelSerializer):
         return value.strip()
 
 
-class CaseFactSerializer(serializers.ModelSerializer):
-    patient_expression = serializers.CharField(required=False)
-
-    class Meta:
-        model = CaseFact
-        exclude = ["version"]
-        read_only_fields = ["id"]
-
-    def validate(self, attrs):
-        attrs = super().validate(attrs)
-        if "standard_fact" in attrs:
-            attrs["patient_expression"] = attrs["standard_fact"]
-        return attrs
-
-
 class TestDefinitionSerializer(serializers.ModelSerializer):
     class Meta:
         model = TestDefinition
@@ -149,6 +135,28 @@ class ScoringItemSerializer(serializers.ModelSerializer):
         model = ScoringItem
         exclude = ["version"]
         read_only_fields = ["id"]
+
+
+    def validate(self, attrs):
+        if attrs.get("evaluation_method", EvaluationMethod.RULE) != EvaluationMethod.RULE:
+            return attrs
+        config = attrs.get("matching_config", {})
+        if not isinstance(config, dict) or config.get("source") not in (
+            "diagnoses", "tests", "submission_keywords", "physical_exam_request",
+        ):
+            raise serializers.ValidationError({"matching_config": "请选择当前支持的规则依据。"})
+        if config["source"] == "submission_keywords":
+            fields = config.get("fields")
+            if (
+                "submission_type" in config
+                or not isinstance(fields, list)
+                or not fields
+                or any(field not in CASE_RECORD_FIELDS for field in fields)
+            ):
+                raise serializers.ValidationError({
+                    "matching_config": "关键词规则必须通过 fields 指定病例记录字段。"
+                })
+        return attrs
 
 
 class PatientPromptTemplateSerializer(serializers.ModelSerializer):
@@ -223,9 +231,8 @@ class CaseDraftSerializer(serializers.ModelSerializer):
     case_code = serializers.CharField(source="case.code", read_only=True)
     patient_profile = PatientProfileSerializer(required=False)
     physical_exam = PhysicalExamSerializer(required=False)
-    facts = CaseFactSerializer(many=True, required=False)
     patient_notes = serializers.CharField(
-        required=False, allow_blank=True, trim_whitespace=False, write_only=True
+        required=False, allow_blank=True, trim_whitespace=False
     )
     tests = TestDefinitionSerializer(many=True, required=False)
     diagnosis_rules = DiagnosisRuleSerializer(many=True, required=False)
@@ -251,7 +258,6 @@ class CaseDraftSerializer(serializers.ModelSerializer):
     effective_patient_follow_up_closing_text = serializers.SerializerMethodField()
     default_patient_follow_up_questions = serializers.SerializerMethodField()
     default_patient_follow_up_closing_text = serializers.SerializerMethodField()
-    enabled_stages = StringListField(required=False)
     expected_updated_at = serializers.DateTimeField(write_only=True, required=False)
 
     class Meta:
@@ -264,9 +270,7 @@ class CaseDraftSerializer(serializers.ModelSerializer):
             "version_number",
             "title_internal",
             "difficulty",
-            "is_exam_mode",
             "time_limit_minutes",
-            "enabled_stages",
             "patient_prompt_mode",
             "patient_prompt",
             "effective_patient_prompt",
@@ -283,7 +287,6 @@ class CaseDraftSerializer(serializers.ModelSerializer):
             "expected_updated_at",
             "patient_profile",
             "physical_exam",
-            "facts",
             "patient_notes",
             "tests",
             "diagnosis_rules",
@@ -310,11 +313,6 @@ class CaseDraftSerializer(serializers.ModelSerializer):
         del version
         return default_patient_style()
 
-    def to_representation(self, instance):
-        data = super().to_representation(instance)
-        data["patient_notes"] = patient_notes(instance)
-        return data
-
     def get_effective_patient_follow_up_questions(self, version: CaseVersion) -> list[str]:
         return effective_patient_follow_up(version)[0]
 
@@ -331,8 +329,15 @@ class CaseDraftSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
-        if "patient_notes" in attrs and "facts" in attrs:
-            raise serializers.ValidationError({"patient_notes": "请使用一种方式保存病情信息。"})
+        if "facts" in self.initial_data:
+            raise serializers.ValidationError(
+                {"patient_notes": "请使用文本字段 patient_notes 保存病情资料。"}
+            )
+        retired_fields = self.initial_data.keys() & {"enabled_stages", "is_exam_mode"}
+        if retired_fields:
+            raise serializers.ValidationError({
+                field: "病例固定使用单阶段问诊。" for field in sorted(retired_fields)
+            })
         current_mode = getattr(self.instance, "patient_prompt_mode", PatientPromptMode.DEFAULT)
         current_prompt = getattr(self.instance, "patient_prompt", "")
         mode = attrs.get("patient_prompt_mode", current_mode)

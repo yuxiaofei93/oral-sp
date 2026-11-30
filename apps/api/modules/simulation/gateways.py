@@ -10,9 +10,9 @@ from dataclasses import dataclass
 
 from modules.cases.prompts import DEFAULT_PATIENT_STYLE, IMMUTABLE_PATIENT_POLICY
 
-PATIENT_ANSWER_PROMPT_VERSION = "patient-answer-v7"
-RULE_BASED_ANSWER_PROMPT_VERSION = "patient-answer-v5"
-PATIENT_ROUTE_PROMPT_VERSION = "patient-route-v5"
+PATIENT_ANSWER_PROMPT_VERSION = "patient-answer-v8"
+RULE_BASED_ANSWER_PROMPT_VERSION = "patient-rule-answer-v1"
+PATIENT_ROUTE_PROMPT_VERSION = "patient-route-v6"
 PATIENT_FOLLOW_UP_PROMPT_VERSION = "patient-follow-up-v2"
 INTERVIEW_END_PROMPT_VERSION = "interview-end-v1"
 PATIENT_QUESTION_INTENT = "patient_question"
@@ -25,19 +25,9 @@ INTERVIEW_END_CONFIRM_ACTION = "confirm_end"
 INTERVIEW_END_CONTINUE_ACTION = "continue_interview"
 INTERVIEW_END_AMBIGUOUS_ACTION = "ambiguous"
 
-PATIENT_MEMORY_STATES = {
-    "certain": "确定",
-    "vague": "模糊",
-    "forgotten": "记不清",
-    "not_understood": "不理解",
-}
-
 PAIN_QUALITY_QUESTION = re.compile(
     r"(?:怎么(?:个)?[疼痛]|[疼痛]法|[疼痛]起来.{0,6}什么感觉|"
     r"(?:疼痛|疼|痛)的?(?:性质|是什么感觉))"
-)
-PAIN_QUALITY_FACT = re.compile(
-    r"刺痛|针扎|钝痛|隐痛|隐隐作[痛疼]|跳痛|一跳一跳|胀痛|烧灼|灼痛|酸痛|酸疼|刀割|电击样"
 )
 
 
@@ -48,17 +38,7 @@ class GatewayError(Exception):
 
 
 @dataclass(frozen=True)
-class PatientFact:
-    code: str
-    patient_expression: str
-    certainty: str
-    standard_fact: str = ""
-    disclosure_mode: str = "on_question"
-
-
-@dataclass(frozen=True)
 class RoutingResult:
-    fact_codes: list[str]
     confidence: float
     provider: str
     model: str
@@ -72,7 +52,6 @@ class RoutingResult:
 @dataclass(frozen=True)
 class GatewayResult:
     answer: str
-    fact_codes: list[str]
     provider: str
     model: str
     latency_ms: int
@@ -130,13 +109,13 @@ def _looks_like_written_fact(value: str) -> bool:
     )
 
 
-def answer_repeats_written_fact(answer: str, facts: list[PatientFact]) -> bool:
-    """Detect a model response that simply recites a clinical-style fact note."""
+def answer_repeats_patient_notes(answer: str, patient_notes: str) -> bool:
     normalized_answer = _normalized_patient_text(answer)
     return any(
-        _looks_like_written_fact(fact.patient_expression)
-        and _normalized_patient_text(fact.patient_expression) in normalized_answer
-        for fact in facts
+        _looks_like_written_fact(sentence)
+        and len(_normalized_patient_text(sentence)) >= 8
+        and _normalized_patient_text(sentence) in normalized_answer
+        for sentence in re.split(r"[。！？；\n]+", patient_notes)
     )
 
 
@@ -185,58 +164,6 @@ def covered_follow_up_question_indices(
         ):
             covered.add(index)
     return covered
-
-
-def _spoken_fact_expression(fact: PatientFact, *, question: str = "") -> str:
-    text = fact.patient_expression.strip().rstrip("，。！？、；：,.!?;:")
-    text = re.sub(r"^(?:患者|本人)(?:自述|诉|表示|称)?[：:,，\s]*", "", text)
-
-    duration_match = re.search(r"^(.*?)病程(?:大约|约|为)?\s*(.+)$", text)
-    if duration_match:
-        subject = duration_match.group(1).strip()
-        duration = duration_match.group(2).strip()
-        if subject and not re.search(r"多久|多长时间|什么时候|几年|几天|病程", question):
-            subject = subject.replace("口腔疼痛", "嘴里疼").replace("牙龈疼痛", "牙龈疼")
-            subject = subject.replace("疼痛", "疼").replace("肿胀", "肿")
-            spoken = f"我{subject}，差不多有{duration}了"
-        else:
-            spoken = f"差不多有{duration}了"
-    elif text.startswith("否认"):
-        spoken = f"我没有{text.removeprefix('否认').removesuffix('史').strip()}"
-    elif text.startswith("无明显"):
-        spoken = f"我没觉得有明显的{text.removeprefix('无明显').strip()}"
-    elif text.startswith("无"):
-        spoken = f"我没有{text.removeprefix('无').removesuffix('史').strip()}"
-    else:
-        spoken = text
-        replacements = (
-            ("口腔疼痛", "嘴里疼"),
-            ("牙龈疼痛", "牙龈疼"),
-            ("疼痛", "疼"),
-            ("肿胀", "肿"),
-            ("伴有", "还会"),
-            ("既往", "以前"),
-            ("大约", "差不多"),
-            ("约", "大概"),
-        )
-        for source, target in replacements:
-            spoken = spoken.replace(source, target)
-        if not spoken.startswith(("我", "没", "有", "会", "大概", "差不多", "好像")):
-            spoken = f"我{spoken}"
-
-    if fact.certainty == "vague" and not spoken.startswith(("大概", "差不多", "好像")):
-        spoken = f"我印象里，{spoken.removeprefix('我')}"
-    elif fact.certainty == "forgotten":
-        spoken = f"具体我记不太清了，只记得{spoken.removeprefix('我')}"
-    elif fact.certainty == "not_understood":
-        spoken = f"这个我也不太懂，我只知道{spoken.removeprefix('我')}"
-    return f"{spoken}。"
-
-
-def spoken_patient_fallback(facts: list[PatientFact], *, question: str = "") -> str:
-    return "另外，".join(
-        _spoken_fact_expression(fact, question=question) for fact in facts
-    )
 
 
 class OpenAICompatibleJsonClient:
@@ -339,7 +266,6 @@ class PatientGateway:
         self,
         *,
         question: str,
-        facts: list[PatientFact],
         history: list[dict],
         physical_exam_available: bool = False,
     ) -> RoutingResult:
@@ -353,35 +279,10 @@ class PatientGateway:
         requests_physical_exam = bool(
             physical_exam_available and physical_exam_pattern.search(normalized_question)
         )
-        question_pairs = {
-            normalized_question[index:index + 2]
-            for index in range(len(normalized_question) - 1)
-            if all(character.isalnum() for character in normalized_question[index:index + 2])
-        }
-        selected = []
-        asks_pain_quality = bool(PAIN_QUALITY_QUESTION.search(normalized_question))
-        for fact in facts:
-            fact_content = fact.standard_fact.strip().casefold()
-            if asks_pain_quality:
-                if PAIN_QUALITY_FACT.search(fact.patient_expression):
-                    selected.append(fact.code)
-                continue
-            fact_pairs = {
-                fact_content[index:index + 2]
-                for index in range(len(fact_content) - 1)
-                if all(character.isalnum() for character in fact_content[index:index + 2])
-            }
-            if fact_content and (
-                fact_content in normalized_question
-                or normalized_question in fact_content
-                or bool(question_pairs & fact_pairs)
-            ):
-                selected.append(fact.code)
         return RoutingResult(
-            fact_codes=[] if requests_physical_exam else selected,
-            confidence=1.0 if requests_physical_exam or selected else 0.0,
+            confidence=1.0 if requests_physical_exam else 0.0,
             provider="rules",
-            model="literal-fact-router-v1",
+            model="rule-based-turn-router-v1",
             latency_ms=max(1, int((time.monotonic() - started) * 1000)),
             intent=(PHYSICAL_EXAM_INTENT if requests_physical_exam else PATIENT_QUESTION_INTENT),
             student_turn=(
@@ -395,11 +296,10 @@ class PatientGateway:
         self,
         *,
         question: str,
-        facts: list[PatientFact],
         history: list[dict],
         patient_style: str = DEFAULT_PATIENT_STYLE,
         physical_exam_available: bool = False,
-        patient_notes: str | None = None,
+        patient_notes: str,
     ) -> GatewayResult:
         raise NotImplementedError
 
@@ -474,27 +374,6 @@ class PatientGateway:
         )
 
 
-class MockPatientGateway(PatientGateway):
-    def answer(
-        self,
-        *,
-        question: str,
-        facts: list[PatientFact],
-        history: list[dict],
-        patient_style: str = DEFAULT_PATIENT_STYLE,
-    ) -> GatewayResult:
-        del history, patient_style
-        started = time.monotonic()
-        answer = spoken_patient_fallback(facts, question=question)
-        return GatewayResult(
-            answer=answer,
-            fact_codes=[fact.code for fact in facts],
-            provider="mock",
-            model="deterministic-patient-v1",
-            latency_ms=max(1, int((time.monotonic() - started) * 1000)),
-        )
-
-
 class OpenAICompatiblePatientGateway(PatientGateway):
     answers_with_full_context = True
 
@@ -505,22 +384,11 @@ class OpenAICompatiblePatientGateway(PatientGateway):
         self,
         *,
         question: str,
-        facts: list[PatientFact],
         history: list[dict],
         patient_style: str = DEFAULT_PATIENT_STYLE,
         physical_exam_available: bool = False,
-        patient_notes: str | None = None,
+        patient_notes: str,
     ) -> GatewayResult:
-        allowed_codes = {fact.code for fact in facts}
-        fact_payload = [
-            {
-                "code": fact.code,
-                "patient_expression": fact.patient_expression,
-                "disclosure_mode": fact.disclosure_mode,
-                "memory_state": PATIENT_MEMORY_STATES.get(fact.certainty, "确定"),
-            }
-            for fact in facts
-        ]
         messages = [
             {
                 "role": "system",
@@ -534,11 +402,7 @@ class OpenAICompatiblePatientGateway(PatientGateway):
                         "current_question": question,
                         "physical_exam_available": physical_exam_available,
                         "patient_style": patient_style.strip() or DEFAULT_PATIENT_STYLE,
-                        **(
-                            {"allowed_facts": fact_payload}
-                            if patient_notes is None
-                            else {"patient_notes": patient_notes}
-                        ),
+                        "patient_notes": patient_notes,
                     },
                     ensure_ascii=False,
                     separators=(",", ":"),
@@ -547,7 +411,6 @@ class OpenAICompatiblePatientGateway(PatientGateway):
         ]
         completion = None
         answer = ""
-        fact_codes: list[str] = []
         for attempt in range(2):
             attempt_messages = list(messages)
             if attempt:
@@ -569,7 +432,6 @@ class OpenAICompatiblePatientGateway(PatientGateway):
             )
             parsed = completion.data
             answer = parsed.get("answer")
-            raw_codes = parsed.get("fact_codes")
             intent = parsed.get("intent", PATIENT_QUESTION_INTENT)
             student_turn = parsed.get("turn_type", STUDENT_TURN_ASK_PATIENT)
             try:
@@ -580,34 +442,26 @@ class OpenAICompatiblePatientGateway(PatientGateway):
                 ) from error
             if (
                 not isinstance(answer, str)
-                or not isinstance(raw_codes, list)
-                or any(not isinstance(code, str) for code in raw_codes)
                 or intent not in (PATIENT_QUESTION_INTENT, PHYSICAL_EXAM_INTENT)
                 or student_turn not in (STUDENT_TURN_ASK_PATIENT, STUDENT_TURN_ANSWER_PATIENT)
                 or not 0 <= confidence <= 1
             ):
                 raise GatewayError("模型患者回答结构无效。", code="invalid_patient_json")
             answer = answer.strip()
-            fact_codes = list(dict.fromkeys(raw_codes)) if patient_notes is None else []
-            if not set(fact_codes).issubset(allowed_codes):
-                raise GatewayError("模型返回了未授权事实。", code="invalid_patient_facts")
             if intent == PHYSICAL_EXAM_INTENT:
                 if physical_exam_available and confidence >= 0.75:
-                    fact_codes = []
                     break
                 intent = PATIENT_QUESTION_INTENT
                 if not answer:
                     answer = "您是想检查一下我的口腔吗？"
-                    fact_codes = []
             if not answer:
-                raise GatewayError("模型返回了空回答。", code="invalid_patient_facts")
-            if not answer_repeats_written_fact(answer, facts):
+                raise GatewayError("模型返回了空回答。", code="invalid_patient_json")
+            if not answer_repeats_patient_notes(answer, patient_notes):
                 break
 
         assert completion is not None
         return GatewayResult(
             answer=answer,
-            fact_codes=fact_codes,
             provider=completion.provider,
             model=completion.model,
             latency_ms=completion.latency_ms,
@@ -773,7 +627,7 @@ class OpenAICompatiblePatientGateway(PatientGateway):
 def get_patient_gateway() -> PatientGateway:
     provider = os.environ.get("LLM_PROVIDER", "mock")
     if provider == "mock":
-        return MockPatientGateway()
+        return PatientGateway()
     if provider in ("openai_compatible", "deepseek"):
         return OpenAICompatiblePatientGateway(provider=provider)
     raise GatewayError(f"不支持的模型供应商配置：{provider}")
@@ -782,7 +636,6 @@ def get_patient_gateway() -> PatientGateway:
 def request_hash(
     *,
     question: str,
-    facts: list[PatientFact],
     history: list[dict] | None = None,
     patient_style: str | None = None,
     physical_exam_available: bool | None = None,
@@ -791,16 +644,6 @@ def request_hash(
     content = {
         "question": question,
         "history": history or [],
-        "facts": [
-            {
-                "code": fact.code,
-                "standard_fact": fact.standard_fact,
-                "expression": fact.patient_expression,
-                "certainty": fact.certainty,
-                "disclosure_mode": fact.disclosure_mode,
-            }
-            for fact in facts
-        ],
     }
     if patient_notes is not None:
         content["patient_notes"] = patient_notes

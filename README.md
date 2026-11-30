@@ -135,7 +135,7 @@ make web-build
 
 ## DeepSeek 模型配置
 
-本地开发默认使用确定性的 `mock` 网关，不访问互联网。接入 DeepSeek 时，在服务端 `.env` 中设置：
+本地开发默认使用 `mock` 网关，可演练查体与结束确认流程。根据病情资料生成问诊回答需要配置外部模型。接入 DeepSeek 时，在服务端 `.env` 中设置：
 
 ```dotenv
 LLM_PROVIDER=deepseek

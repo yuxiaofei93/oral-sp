@@ -151,9 +151,7 @@ export function CaseEditor({ initialDraft, onClose }: Props) {
     return {
       title_internal: source.title_internal,
       difficulty: source.difficulty,
-      is_exam_mode: source.is_exam_mode,
       time_limit_minutes: source.time_limit_minutes,
-      enabled_stages: source.enabled_stages,
       patient_prompt_mode: source.patient_prompt_mode,
       patient_prompt: source.patient_prompt,
       patient_follow_up_mode: source.patient_follow_up_mode,

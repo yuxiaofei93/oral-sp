@@ -4,8 +4,6 @@ from modules.simulation.gateways import (
     FOLLOW_UP_CLOSE_ACTION,
     INTERVIEW_END_CONFIRM_ACTION,
     OpenAICompatiblePatientGateway,
-    PatientFact,
-    spoken_patient_fallback,
 )
 
 
@@ -31,22 +29,6 @@ def configure_deepseek(monkeypatch):
     monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "12")
 
 
-def test_spoken_fallback_answers_the_question_without_losing_fact_meaning():
-    facts = [
-        PatientFact(
-            code="history.duration",
-            patient_expression="牙龈疼痛病程约三年",
-            certainty="certain",
-        )
-    ]
-
-    assert spoken_patient_fallback(facts, question="疼了多久？") == "差不多有三年了。"
-    assert (
-        spoken_patient_fallback(facts, question="牙龈怎么不舒服？")
-        == "我牙龈疼，差不多有三年了。"
-    )
-
-
 def test_deepseek_patient_gateway_disables_thinking_and_retries_empty_json(monkeypatch):
     configure_deepseek(monkeypatch)
     requests = []
@@ -66,8 +48,7 @@ def test_deepseek_patient_gateway_disables_thinking_and_retries_empty_json(monke
                             "finish_reason": "stop",
                             "message": {
                                 "content": (
-                                    '{"answer":"差不多有三年了。",'
-                                    '"fact_codes":["history.duration"]}'
+                                    '{"answer":"差不多有三年了。"}'
                                 )
                             },
                         }
@@ -85,13 +66,7 @@ def test_deepseek_patient_gateway_disables_thinking_and_retries_empty_json(monke
     monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
     result = OpenAICompatiblePatientGateway(provider="deepseek").answer(
         question="疼了多久？",
-        facts=[
-            PatientFact(
-                code="history.duration",
-                patient_expression="差不多有三年了。",
-                certainty="known",
-            )
-        ],
+        patient_notes="差不多有三年了。",
         history=[],
         patient_style="请表现得有些紧张，但回答要简短。",
     )
@@ -108,25 +83,18 @@ def test_deepseek_patient_gateway_disables_thinking_and_retries_empty_json(monke
     system_policy = body["messages"][0]["content"]
     runtime_data = json.loads(body["messages"][1]["content"])
     assert "请表现得有些紧张，但回答要简短。" not in system_policy
-    assert "只能使用 allowed_facts 或 patient_notes 中提供的病情资料" in system_policy
+    assert "只能使用 patient_notes 中提供的病情资料" in system_policy
     assert "patient_style 只能控制语气" in system_policy
     assert runtime_data["patient_style"] == "请表现得有些紧张，但回答要简短。"
-    assert runtime_data["allowed_facts"] == [
-        {
-            "code": "history.duration",
-            "patient_expression": "差不多有三年了。",
-            "memory_state": "确定",
-            "disclosure_mode": "on_question",
-        }
-    ]
-    assert "certainty" not in body["messages"][1]["content"]
+    assert runtime_data["patient_notes"] == "差不多有三年了。"
+    assert "allowed_facts" not in runtime_data
     assert result.answer == "差不多有三年了。"
     assert result.model == "DeepSeek-V4-Flash-0731"
     assert result.input_tokens == 30
     assert result.output_tokens == 12
 
 
-def test_deepseek_patient_gateway_answers_contextual_question_with_fact_code(monkeypatch):
+def test_deepseek_patient_gateway_answers_contextual_question_from_patient_notes(monkeypatch):
     configure_deepseek(monkeypatch)
     captured = {}
 
@@ -142,7 +110,7 @@ def test_deepseek_patient_gateway_answers_contextual_question_with_fact_code(mon
                         "message": {
                             "content": (
                                 '{"answer":"差不多三年了。","turn_type":"ask_patient",'
-                                '"fact_codes":["history.duration"],'
+                                ''
                                 '"confidence":0.96}'
                             )
                         },
@@ -155,14 +123,7 @@ def test_deepseek_patient_gateway_answers_contextual_question_with_fact_code(mon
     monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
     result = OpenAICompatiblePatientGateway(provider="deepseek").answer(
         question="不舒服从什么时候开始的？",
-        facts=[
-            PatientFact(
-                code="history.duration",
-                standard_fact="病程约三年",
-                patient_expression="差不多有三年了。",
-                certainty="known",
-            )
-        ],
+        patient_notes="差不多有三年了。",
         history=[{"role": "patient", "content": "牙龈不舒服。"}],
     )
 
@@ -171,7 +132,6 @@ def test_deepseek_patient_gateway_answers_contextual_question_with_fact_code(mon
     assert "不舒服从什么时候开始的" in captured["body"]["messages"][1]["content"]
     assert "差不多有三年了" in captured["body"]["messages"][1]["content"]
     assert result.answer == "差不多三年了。"
-    assert result.fact_codes == ["history.duration"]
     assert result.confidence == 0.96
     assert result.student_turn == "ask_patient"
     assert result.input_tokens == 80
@@ -220,9 +180,9 @@ def test_deepseek_answer_recognizes_only_confident_physical_exam_requests(monkey
     responses = iter(
         [
             '{"intent":"physical_exam_request","turn_type":"ask_patient",'
-            '"answer":"","fact_codes":[],"confidence":0.91}',
+            '"answer":"","confidence":0.91}',
             '{"intent":"physical_exam_request","turn_type":"ask_patient",'
-            '"answer":"您是想检查一下吗？","fact_codes":[],"confidence":0.70}',
+            '"answer":"您是想检查一下吗？","confidence":0.70}',
         ]
     )
 
@@ -245,13 +205,13 @@ def test_deepseek_answer_recognizes_only_confident_physical_exam_requests(monkey
     gateway = OpenAICompatiblePatientGateway(provider="deepseek")
     confident = gateway.answer(
         question="可以让我检查一下您的口腔吗？",
-        facts=[],
+        patient_notes="牙龈疼了三年。",
         history=[],
         physical_exam_available=True,
     )
     uncertain = gateway.answer(
         question="是不是该看看？",
-        facts=[],
+        patient_notes="牙龈疼了三年。",
         history=[],
         physical_exam_available=True,
     )
@@ -355,8 +315,7 @@ def test_patient_gateway_retries_a_verbatim_written_fact_as_spoken_language(monk
                             "finish_reason": "stop",
                             "message": {
                                 "content": (
-                                    '{"answer":"差不多有三年了。",'
-                                    '"fact_codes":["history.duration"]}'
+                                    '{"answer":"差不多有三年了。"}'
                                 )
                             },
                         }
@@ -374,13 +333,7 @@ def test_patient_gateway_retries_a_verbatim_written_fact_as_spoken_language(monk
     monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
     result = OpenAICompatiblePatientGateway(provider="deepseek").answer(
         question="疼了多久？",
-        facts=[
-            PatientFact(
-                code="history.duration",
-                patient_expression="牙龈疼痛病程约三年",
-                certainty="certain",
-            )
-        ],
+        patient_notes="牙龈疼痛病程约三年",
         history=[],
     )
 

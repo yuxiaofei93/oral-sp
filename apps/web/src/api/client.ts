@@ -44,17 +44,6 @@ export type PatientProfile = {
   voice_id: string
 }
 
-export type CaseFact = {
-  id?: number
-  code: string
-  standard_fact: string
-  patient_expression: string
-  disclosure_mode: string
-  certainty: string
-  teacher_notes: string
-  display_order: number
-}
-
 export type CaseTest = {
   id?: number
   code: string
@@ -121,9 +110,7 @@ export type CaseDraft = {
   version_number: null
   title_internal: string
   difficulty: string
-  is_exam_mode: boolean
   time_limit_minutes: number
-  enabled_stages: string[]
   patient_prompt_mode: 'default' | 'custom'
   patient_prompt: string
   effective_patient_prompt: string
@@ -139,7 +126,6 @@ export type CaseDraft = {
   updated_at: string
   patient_profile: PatientProfile
   physical_exam: PhysicalExam
-  facts: CaseFact[]
   patient_notes: string
   tests: CaseTest[]
   diagnosis_rules: DiagnosisRule[]
@@ -491,7 +477,6 @@ export class ApiError extends Error {
 
 const validationFieldLabels: Record<string, string> = {
   patient_profile: '患者身份',
-  facts: '病情信息',
   patient_notes: '病情资料',
   physical_exam: '口腔体格检查',
   tests: '辅助检查资料',
@@ -499,7 +484,6 @@ const validationFieldLabels: Record<string, string> = {
   scoring_items: '评分规则',
   title_internal: '病例名称',
   time_limit_minutes: '考试限时',
-  enabled_stages: '病例阶段',
   patient_prompt_mode: '表达风格来源',
   patient_prompt: '患者表达风格',
   patient_follow_up_mode: '追问主题来源',
@@ -516,7 +500,6 @@ const validationFieldLabels: Record<string, string> = {
   consent_text: '患者同意语',
   code: '编码',
   category: '分类',
-  standard_fact: '内容',
   patient_expression: '内容',
   disclosure_mode: '披露方式',
   certainty: '患者确定程度',
@@ -534,7 +517,6 @@ const validationFieldLabels: Record<string, string> = {
 }
 
 const contextualValidationFieldLabels: Record<string, string> = {
-  'facts.code': '信息点编码',
   'tests.code': '检查编码',
   'tests.name': '检查名称',
   'diagnosis_rules.name': '诊断名称',
@@ -585,11 +567,7 @@ function collectValidationErrors(value: unknown, path: ValidationErrorPath = [])
 async function parseResponse<T>(response: Response): Promise<T> {
   if (response.status === 204) return undefined as T
 
-  const data: unknown = await response.text().then((body) => JSON.parse(body, (key, value: unknown) => (
-    key === 'content_url' && typeof value === 'string'
-      ? value.replace(/^\/api\//, '/oral-sp/api/')
-      : value
-  ))).catch(() => null)
+  const data: unknown = await response.json().catch(() => null)
   if (!response.ok) {
     let message = '请求失败，请稍后重试。'
     let bodyRequestId = ''
@@ -625,7 +603,7 @@ async function mutate<T>(
   payload?: unknown,
 ): Promise<T> {
   const csrfToken = await getCsrfToken()
-  const response = await fetch(path.replace(/^\/api\//, '/oral-sp/api/'), {
+  const response = await fetch(path, {
     method,
     credentials: 'same-origin',
     headers: {
@@ -639,7 +617,7 @@ async function mutate<T>(
 
 async function mutateForm<T>(path: string, payload: FormData): Promise<T> {
   const csrfToken = await getCsrfToken()
-  const response = await fetch(path.replace(/^\/api\//, '/oral-sp/api/'), {
+  const response = await fetch(path, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'X-CSRFToken': csrfToken },
@@ -654,15 +632,15 @@ export async function getCurrentUser(): Promise<CurrentUser> {
 }
 
 export function register(payload: RegistrationPayload): Promise<CurrentUser> {
-  return mutate<CurrentUser>('POST', '/api/auth/register/', payload)
+  return mutate<CurrentUser>('POST', '/oral-sp/api/auth/register/', payload)
 }
 
 export function requestRegistrationCode(email: string): Promise<{ detail: string; expires_in: number }> {
-  return mutate('POST', '/api/auth/verification-codes/registration/', { email })
+  return mutate('POST', '/oral-sp/api/auth/verification-codes/registration/', { email })
 }
 
 export function requestPasswordResetCode(email: string): Promise<{ detail: string }> {
-  return mutate('POST', '/api/auth/verification-codes/password-reset/', { email })
+  return mutate('POST', '/oral-sp/api/auth/verification-codes/password-reset/', { email })
 }
 
 export function resetPassword(payload: {
@@ -670,7 +648,7 @@ export function resetPassword(payload: {
   verification_code: string
   new_password: string
 }): Promise<{ detail: string }> {
-  return mutate('POST', '/api/auth/password-reset/', payload)
+  return mutate('POST', '/oral-sp/api/auth/password-reset/', payload)
 }
 
 export async function listRegistrationClasses(): Promise<RegistrationClass[]> {
@@ -705,7 +683,7 @@ export async function listTeacherCases(): Promise<CaseSummary[]> {
 }
 
 export function createTeacherCase(): Promise<CaseDraft> {
-  return mutate<CaseDraft>('POST', '/api/teacher/cases/', {})
+  return mutate<CaseDraft>('POST', '/oral-sp/api/teacher/cases/', {})
 }
 
 export async function getPatientPromptTemplate(): Promise<PatientPromptTemplate> {
@@ -718,7 +696,7 @@ export async function getPatientPromptTemplate(): Promise<PatientPromptTemplate>
 export function savePatientPromptTemplate(content: string): Promise<PatientPromptTemplate> {
   return mutate<PatientPromptTemplate>(
     'PATCH',
-    '/api/teacher/cases/patient-prompt-template/',
+    '/oral-sp/api/teacher/cases/patient-prompt-template/',
     { content },
   )
 }
@@ -736,7 +714,7 @@ export function savePatientFollowUpTemplate(
 ): Promise<PatientFollowUpTemplate> {
   return mutate<PatientFollowUpTemplate>(
     'PATCH',
-    '/api/teacher/cases/patient-follow-up-template/',
+    '/oral-sp/api/teacher/cases/patient-follow-up-template/',
     { questions, closing_text: closingText },
   )
 }
@@ -752,7 +730,7 @@ export function saveCaseDraft(
   caseId: string,
   payload: Partial<CaseDraft> & { expected_updated_at: string },
 ): Promise<CaseDraft> {
-  return mutate<CaseDraft>('PATCH', `/api/teacher/cases/${caseId}/draft/`, payload)
+  return mutate<CaseDraft>('PATCH', `/oral-sp/api/teacher/cases/${caseId}/draft/`, payload)
 }
 
 export function uploadPhysicalExamAsset(
@@ -770,7 +748,7 @@ export function uploadPhysicalExamAsset(
   form.append('deidentified_confirmed', String(payload.deidentified_confirmed))
   form.append('expected_updated_at', payload.expected_updated_at)
   return mutateForm<CaseDraft>(
-    `/api/teacher/cases/${caseId}/draft/physical-exam/assets/`,
+    `/oral-sp/api/teacher/cases/${caseId}/draft/physical-exam/assets/`,
     form,
   )
 }
@@ -782,7 +760,7 @@ export function deletePhysicalExamAsset(
 ): Promise<CaseDraft> {
   return mutate<CaseDraft>(
     'DELETE',
-    `/api/teacher/cases/${caseId}/draft/physical-exam/assets/${assetId}/`,
+    `/oral-sp/api/teacher/cases/${caseId}/draft/physical-exam/assets/${assetId}/`,
     { expected_updated_at: expectedUpdatedAt },
   )
 }
@@ -791,7 +769,7 @@ export function publishCase(caseId: string): Promise<{
   created: boolean
   version: { id: string; version_number: number; published_at: string; content_hash: string }
 }> {
-  return mutate('POST', `/api/teacher/cases/${caseId}/publish/`)
+  return mutate('POST', `/oral-sp/api/teacher/cases/${caseId}/publish/`)
 }
 
 export async function listStudentAssignments(): Promise<StudentAssignment[]> {
@@ -802,7 +780,7 @@ export async function listStudentAssignments(): Promise<StudentAssignment[]> {
 export function startStudentSession(
   assignmentId: string,
 ): Promise<{ created: boolean; session: SimulationSession }> {
-  return mutate('POST', `/api/student/assignments/${assignmentId}/session/`)
+  return mutate('POST', `/oral-sp/api/student/assignments/${assignmentId}/session/`)
 }
 
 export async function getStudentSession(sessionId: string): Promise<SimulationSession> {
@@ -828,28 +806,28 @@ export function askPatient(
     | 'interview_end_continued'
     | 'interview_end_clarification'
 }> {
-  return mutate('POST', `/api/student/sessions/${sessionId}/messages/`, payload)
+  return mutate('POST', `/oral-sp/api/student/sessions/${sessionId}/messages/`, payload)
 }
 
 export function requestInterviewEnd(sessionId: string): Promise<{
   patient_message: SessionMessage
   reused: boolean
 }> {
-  return mutate('POST', `/api/student/sessions/${sessionId}/interview-end/`)
+  return mutate('POST', `/oral-sp/api/student/sessions/${sessionId}/interview-end/`)
 }
 
 export function saveStudentCaseDraft(
   sessionId: string,
   payload: { expected_revision: number; case_draft: StudentCaseDraft },
 ): Promise<{ case_draft: StudentCaseDraft; case_draft_revision: number }> {
-  return mutate('PATCH', `/api/student/sessions/${sessionId}/draft/`, payload)
+  return mutate('PATCH', `/oral-sp/api/student/sessions/${sessionId}/draft/`, payload)
 }
 
 export function completeStudentSession(
   sessionId: string,
   payload: { expected_revision: number; case_record: StudentCaseDraft },
 ): Promise<{ reused: boolean; session: SimulationSession }> {
-  return mutate('POST', `/api/student/sessions/${sessionId}/complete/`, payload)
+  return mutate('POST', `/oral-sp/api/student/sessions/${sessionId}/complete/`, payload)
 }
 
 export async function getSessionFeedback(sessionId: string): Promise<SessionFeedback> {
@@ -867,17 +845,17 @@ export async function listTeachingClasses(): Promise<TeachingClass[]> {
 }
 
 export function createTeachingClass(payload: { name: string; teacher_id?: string }): Promise<TeachingClass> {
-  return mutate('POST', '/api/teacher/teaching/classes/', payload)
+  return mutate('POST', '/oral-sp/api/teacher/teaching/classes/', payload)
 }
 
 export function setTeachingClassActive(classId: string, isActive: boolean): Promise<void> {
-  return mutate('PATCH', `/api/teacher/teaching/classes/${classId}/`, {
+  return mutate('PATCH', `/oral-sp/api/teacher/teaching/classes/${classId}/`, {
     is_active: isActive,
   })
 }
 
 export function removeClassStudent(classId: string, studentId: string): Promise<void> {
-  return mutate('DELETE', `/api/teacher/teaching/classes/${classId}/students/${studentId}/`)
+  return mutate('DELETE', `/oral-sp/api/teacher/teaching/classes/${classId}/students/${studentId}/`)
 }
 
 export function transferClassStudent(
@@ -885,7 +863,7 @@ export function transferClassStudent(
   studentId: string,
   targetClassId: string,
 ): Promise<void> {
-  return mutate('PATCH', `/api/teacher/teaching/classes/${classId}/students/${studentId}/`, {
+  return mutate('PATCH', `/oral-sp/api/teacher/teaching/classes/${classId}/students/${studentId}/`, {
     target_class_id: targetClassId,
   })
 }
@@ -915,7 +893,7 @@ export function updateManagedStudentClass(
   studentId: string,
   classGroupId: string,
 ): Promise<ManagedStudent> {
-  return mutate('PATCH', `/api/teacher/teaching/students/${studentId}/`, {
+  return mutate('PATCH', `/oral-sp/api/teacher/teaching/students/${studentId}/`, {
     class_group_id: classGroupId,
   })
 }
@@ -940,17 +918,17 @@ export function createTeacherAssignment(payload: {
   opens_at: string
   deadline_at: string
 }): Promise<TeacherAssignment> {
-  return mutate('POST', '/api/teacher/assignments/', payload)
+  return mutate('POST', '/oral-sp/api/teacher/assignments/', payload)
 }
 
 export function closeTeacherAssignment(assignmentId: string): Promise<TeacherAssignment> {
-  return mutate('POST', `/api/teacher/assignments/${assignmentId}/close/`)
+  return mutate('POST', `/oral-sp/api/teacher/assignments/${assignmentId}/close/`)
 }
 
 export function releaseTeacherAssignmentFeedback(
   assignmentId: string,
 ): Promise<TeacherAssignment> {
-  return mutate('POST', `/api/teacher/assignments/${assignmentId}/release-feedback/`)
+  return mutate('POST', `/oral-sp/api/teacher/assignments/${assignmentId}/release-feedback/`)
 }
 
 export async function listTeacherResponses(assignmentId: string): Promise<TeacherResponseRow[]> {
@@ -987,5 +965,5 @@ export function saveTeacherReview(
     scores: Array<{ code: string; score: number | null; reason: string }>
   },
 ): Promise<TeacherReview> {
-  return mutate('POST', `/api/teacher/sessions/${sessionId}/reviews/`, payload)
+  return mutate('POST', `/oral-sp/api/teacher/sessions/${sessionId}/reviews/`, payload)
 }

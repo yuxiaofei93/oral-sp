@@ -11,7 +11,7 @@ from modules.cases.models import (
 )
 
 from .models import (
-    ModelCall,
+    CASE_RECORD_FIELDS,
     PhysicalExamRelease,
     ScoreDecision,
     ScoreResult,
@@ -21,7 +21,7 @@ from .models import (
     SubmissionType,
 )
 
-SCORING_VERSION = "rules-v1"
+SCORING_VERSION = "rules-v2"
 CENT = Decimal("0.01")
 
 
@@ -100,56 +100,6 @@ def _pending(item, reason: str) -> Evaluation:
         reason=reason,
         is_student_visible=item.is_student_visible,
         source="pending",
-    )
-
-
-def _covered_facts(session):
-    calls = (
-        ModelCall.objects.filter(session=session, patient_message__isnull=False)
-        .select_related("student_message", "patient_message")
-        .order_by("created_at")
-    )
-    covered: dict[str, list[ModelCall]] = {}
-    for call in calls:
-        for code in call.matched_fact_codes:
-            covered.setdefault(str(code), []).append(call)
-    return covered
-
-
-def _history_evaluation(item, session, config, covered_calls) -> Evaluation:
-    requested_codes = [str(code) for code in config.get("fact_codes", [])]
-    facts = list(session.case_version.facts.filter(code__in=requested_codes))
-    if not requested_codes and session.case_version.facts.filter(code=item.code).exists():
-        requested_codes = [item.code]
-        facts = list(session.case_version.facts.filter(code=item.code))
-    if not requested_codes or len(facts) != len(set(requested_codes)):
-        return _pending(item, "病史评分项尚未配置有效的病情信息编码。")
-
-    matched_facts = [fact for fact in facts if covered_calls.get(fact.code)]
-    message_ids = []
-    excerpts = []
-    for fact in matched_facts:
-        for call in covered_calls[fact.code]:
-            message_ids.extend([str(call.student_message_id), str(call.patient_message_id)])
-            excerpts.append(f"学生：{call.student_message.content}\n患者：{call.patient_message.content}")
-    max_score = _money(item.max_score)
-    return Evaluation(
-        scoring_item=item,
-        code=item.code,
-        label=item.label,
-        dimension=item.dimension,
-        evaluation_method=item.evaluation_method,
-        score=_ratio_score(max_score, len(matched_facts), len(facts)),
-        max_score=max_score,
-        decision=_decision(len(matched_facts), len(facts)),
-        confidence=Decimal("1.0000"),
-        message_ids=list(dict.fromkeys(message_ids)),
-        submission_ids=[],
-        evidence_excerpt="\n\n".join(excerpts)[:2000],
-        standard_answer="；".join(fact.standard_fact for fact in facts),
-        reason=f"覆盖 {len(matched_facts)}/{len(facts)} 个配置事实点。",
-        is_student_visible=item.is_student_visible,
-        source="history_facts",
     )
 
 
@@ -244,30 +194,11 @@ def _test_evaluation(item, session, config, submissions) -> Evaluation:
 
 def _keyword_evaluation(item, config, submissions) -> Evaluation:
     keywords = [str(keyword) for keyword in config.get("keywords", []) if str(keyword).strip()]
-    submission_type = str(config.get("submission_type", ""))
-    fields_by_legacy_submission = {
-        "history_summary": (
-            "chief_complaint",
-            "present_illness",
-            "past_history",
-            "family_history",
-        ),
-        "initial_reasoning": ("diagnosis",),
-        "test_selection": ("treatment",),
-        "final_reasoning": ("diagnosis", "treatment", "medical_advice"),
-        "case_record": (
-            "chief_complaint",
-            "present_illness",
-            "past_history",
-            "family_history",
-            "diagnosis",
-            "treatment",
-            "medical_advice",
-        ),
-    }
-    fields = fields_by_legacy_submission.get(submission_type)
-    if fields is None or not keywords:
-        return _pending(item, "关键词评分项尚未配置病例字段映射和关键词。")
+    fields = config.get("fields")
+    if not isinstance(fields, list) or not fields or any(
+        field not in CASE_RECORD_FIELDS for field in fields
+    ) or not keywords:
+        return _pending(item, "关键词评分项尚未配置有效的病例字段和关键词。")
     submission = submissions.get(SubmissionType.CASE_RECORD)
     text = _case_record_text(submission, *fields)
     matched = [keyword for keyword in keywords if _contains(text, keyword)]
@@ -341,19 +272,14 @@ def _physical_exam_evaluation(item, session) -> Evaluation:
     )
 
 
-def _evaluate_item(item, session, submissions, covered_calls) -> Evaluation:
+def _evaluate_item(item, session, submissions) -> Evaluation:
     if item.evaluation_method != EvaluationMethod.RULE:
         return _pending(item, "该评分项需要教师评价，不计入当前自动得分。")
     config = item.matching_config or {}
     source = config.get("source")
-    if source == "history_facts" or (not source and item.dimension == ScoringDimension.HISTORY):
-        return _history_evaluation(item, session, config, covered_calls)
-    if source == "diagnoses" or (
-        not source
-        and item.dimension in (ScoringDimension.DIFFERENTIAL, ScoringDimension.FINAL_REASONING)
-    ):
+    if source == "diagnoses":
         return _diagnosis_evaluation(item, session, config, submissions)
-    if source == "tests" or (not source and item.dimension == ScoringDimension.TEST_PLAN):
+    if source == "tests":
         return _test_evaluation(item, session, config, submissions)
     if source == "submission_keywords":
         return _keyword_evaluation(item, config, submissions)
@@ -364,10 +290,9 @@ def _evaluate_item(item, session, submissions, covered_calls) -> Evaluation:
 
 def _build_evaluations(session: SimulationSession) -> list[Evaluation]:
     submissions = {item.submission_type: item for item in session.submissions.all()}
-    covered_calls = _covered_facts(session)
     scoring_items = list(session.case_version.scoring_items.all())
     return [
-        _evaluate_item(item, session, submissions, covered_calls) for item in scoring_items
+        _evaluate_item(item, session, submissions) for item in scoring_items
     ]
 
 

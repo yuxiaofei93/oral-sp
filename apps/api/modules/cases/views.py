@@ -96,7 +96,6 @@ class TeacherCaseDraftView(APIView):
         case = get_object_or_404(case_queryset(request.user), pk=case_id)
         return get_object_or_404(
             CaseVersion.objects.select_related("case", "patient_profile").prefetch_related(
-                "facts",
                 "tests",
                 "diagnosis_rules",
                 "scoring_items",

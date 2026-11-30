@@ -11,10 +11,8 @@ from django.utils import timezone
 from .models import (
     Case,
     CaseCodeSequence,
-    CaseFact,
     CaseVersion,
     DiagnosisRule,
-    DisclosureMode,
     PatientFollowUpMode,
     PatientFollowUpTemplate,
     PatientProfile,
@@ -133,16 +131,6 @@ def create_case_with_draft(*, title_internal: str, user) -> Case:
         return case
 
 
-def patient_notes(version: CaseVersion) -> str:
-    if version.patient_notes is not None:
-        return version.patient_notes
-    return "\n\n".join(
-        fact.patient_expression
-        for fact in version.facts.all()
-        if fact.disclosure_mode != DisclosureMode.NEVER
-    )
-
-
 def update_draft(*, draft: CaseVersion, data: dict) -> CaseVersion:
     expected_updated_at: datetime | None = data.pop("expected_updated_at", None)
     nested = {
@@ -150,7 +138,6 @@ def update_draft(*, draft: CaseVersion, data: dict) -> CaseVersion:
         for name in (
             "patient_profile",
             "physical_exam",
-            "facts",
             "tests",
             "diagnosis_rules",
             "scoring_items",
@@ -179,7 +166,6 @@ def update_draft(*, draft: CaseVersion, data: dict) -> CaseVersion:
             physical_exam.save()
 
         replacement_models = {
-            "facts": (CaseFact, locked.facts),
             "tests": (TestDefinition, locked.tests),
             "diagnosis_rules": (DiagnosisRule, locked.diagnosis_rules),
             "scoring_items": (ScoringItem, locked.scoring_items),
@@ -190,8 +176,6 @@ def update_draft(*, draft: CaseVersion, data: dict) -> CaseVersion:
             manager.all().delete()
             for item in nested[name]:
                 item.pop("id", None)
-                if name == "facts":
-                    item["patient_expression"] = item["standard_fact"]
                 model.objects.create(version=locked, **item)
 
         locked.save()
@@ -210,9 +194,7 @@ def draft_content(draft: CaseVersion) -> dict:
     scalar_fields = [
         "title_internal",
         "difficulty",
-        "is_exam_mode",
         "time_limit_minutes",
-        "enabled_stages",
         "patient_prompt_mode",
         "patient_follow_up_mode",
     ]
@@ -231,9 +213,6 @@ def draft_content(draft: CaseVersion) -> dict:
         "voice_id",
     ]
     child_fields = {
-        "facts": [
-            field.name for field in CaseFact._meta.fields if field.name not in {"id", "version"}
-        ],
         "tests": [
             field.name
             for field in TestDefinition._meta.fields
@@ -251,8 +230,7 @@ def draft_content(draft: CaseVersion) -> dict:
     profile = draft.patient_profile
     content = {field: _json_value(getattr(draft, field)) for field in scalar_fields}
     content["patient_prompt"] = effective_patient_style(draft)
-    if draft.patient_notes is not None:
-        content["patient_notes"] = draft.patient_notes
+    content["patient_notes"] = draft.patient_notes
     follow_up_questions, follow_up_closing = effective_patient_follow_up(draft)
     content["patient_follow_up_questions"] = follow_up_questions
     content["patient_follow_up_closing_text"] = follow_up_closing
@@ -296,7 +274,7 @@ def publish_draft(*, draft: CaseVersion, user) -> PublishResult:
         )
         if not locked.patient_profile.opening_statement.strip():
             raise PublishValidationError("发布前必须填写患者开场白。")
-        if not patient_notes(locked).strip():
+        if not locked.patient_notes.strip():
             raise PublishValidationError("发布前必须填写患者病情资料。")
         physical_exam, _ = PhysicalExam.objects.get_or_create(version=locked)
         if not physical_exam.findings_text.strip():
@@ -329,9 +307,7 @@ def publish_draft(*, draft: CaseVersion, user) -> PublishResult:
             version_number=(max_version or 0) + 1,
             title_internal=locked.title_internal,
             difficulty=locked.difficulty,
-            is_exam_mode=locked.is_exam_mode,
             time_limit_minutes=locked.time_limit_minutes,
-            enabled_stages=locked.enabled_stages,
             patient_prompt_mode=locked.patient_prompt_mode,
             patient_prompt=patient_prompt,
             patient_notes=locked.patient_notes,
@@ -372,7 +348,6 @@ def publish_draft(*, draft: CaseVersion, user) -> PublishResult:
         )
 
         for model, related_name in (
-            (CaseFact, "facts"),
             (TestDefinition, "tests"),
             (DiagnosisRule, "diagnosis_rules"),
             (ScoringItem, "scoring_items"),

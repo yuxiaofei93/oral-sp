@@ -134,22 +134,6 @@ class MessageSerializer(serializers.ModelSerializer):
         ]
 
 
-CASE_RECORD_FIELDS = (
-    "chief_complaint",
-    "present_illness",
-    "past_history",
-    "family_history",
-    "diagnosis",
-    "treatment",
-    "medical_advice",
-)
-
-
-def normalized_case_draft(value):
-    source = value if isinstance(value, dict) else {}
-    return {field: str(source.get(field, "")) for field in CASE_RECORD_FIELDS}
-
-
 class CaseRecordInputSerializer(serializers.Serializer):
     chief_complaint = serializers.CharField(
         max_length=4000, allow_blank=True, trim_whitespace=False
@@ -222,7 +206,7 @@ class SessionSerializer(serializers.ModelSerializer):
         return remaining_seconds(session)
 
     def get_case_draft(self, session):
-        return normalized_case_draft(session.case_draft)
+        return session.case_draft
 
     def get_case_record(self, session):
         submission = next(
@@ -236,8 +220,7 @@ class SessionSerializer(serializers.ModelSerializer):
         if submission is None:
             return None
         return {
-            **normalized_case_draft(submission.payload),
-            "specialty_exam": str(submission.payload.get("specialty_exam", "")),
+            **submission.payload,
             "submitted_at": submission.submitted_at,
         }
 
@@ -267,7 +250,7 @@ class SessionSerializer(serializers.ModelSerializer):
                     "content_type": link.stored_asset.content_type,
                     "size_bytes": link.stored_asset.size_bytes,
                     "content_url": (
-                        f"/api/{audience}/sessions/{session.id}/physical-exam/"
+                        f"/oral-sp/api/{audience}/sessions/{session.id}/physical-exam/"
                         f"assets/{link.id}/content/"
                     ),
                 }

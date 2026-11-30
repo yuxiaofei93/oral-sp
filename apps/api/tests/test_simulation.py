@@ -12,6 +12,7 @@ from rest_framework.test import APIClient
 
 from modules.accounts.models import Role, RoleCode
 from modules.cases.models import (
+    CaseVersion,
     DiagnosisType,
     PhysicalExam,
     PhysicalExamAsset,
@@ -24,7 +25,6 @@ from modules.simulation.gateways import (
     FOLLOW_UP_ASK_ACTION,
     FOLLOW_UP_CLOSE_ACTION,
     INTERVIEW_END_PROMPT_VERSION,
-    PATIENT_ANSWER_PROMPT_VERSION,
     PATIENT_FOLLOW_UP_PROMPT_VERSION,
     PATIENT_ROUTE_PROMPT_VERSION,
     PHYSICAL_EXAM_INTENT,
@@ -61,6 +61,7 @@ from modules.simulation.models import (
 from modules.simulation.reviews import create_teacher_review
 from modules.simulation.scoring import generate_assessment
 from modules.simulation.services import (
+    AssignmentUnavailableError,
     AttemptAlreadyUsedError,
     CaseDraftConflictError,
     SessionLockedError,
@@ -83,13 +84,11 @@ def test_local_router_only_recognizes_an_explicit_oral_examination_request():
 
     request = gateway.route(
         question="可以让我检查一下您的口腔吗？",
-        facts=[],
         history=[],
         physical_exam_available=True,
     )
     symptom_question = gateway.route(
         question="您自己有看到口腔里面红肿吗？",
-        facts=[],
         history=[],
         physical_exam_available=True,
     )
@@ -104,12 +103,10 @@ def test_local_router_keeps_doctor_questions_active_during_patient_follow_up():
 
     patient_answer = gateway.route(
         question="需要先做活体组织检查，等结果出来以后再决定治疗方案。",
-        facts=[],
         history=[],
     )
     mixed_turn = gateway.route(
         question="需要先做活体组织检查。您有药物过敏吗？",
-        facts=[],
         history=[],
     )
 
@@ -132,8 +129,7 @@ def make_exam_data(
     suffix="1",
     patient_prompt="",
     patient_follow_up_mode="disabled",
-    extra_facts=(),
-    patient_notes=None,
+    patient_notes="牙龈疼痛病程约三年，无药物过敏。",
     avatar_asset_id="",
 ):
     teacher = make_user(f"1390000000{suffix}", RoleCode.TEACHER)
@@ -149,7 +145,7 @@ def make_exam_data(
             "patient_prompt_mode": "custom" if patient_prompt else "default",
             "patient_prompt": patient_prompt,
             "patient_follow_up_mode": patient_follow_up_mode,
-            **({"patient_notes": patient_notes} if patient_notes is not None else {}),
+            "patient_notes": patient_notes,
             "patient_profile": {
                 "display_name": "陈女士",
                 "avatar_asset_id": avatar_asset_id,
@@ -159,13 +155,6 @@ def make_exam_data(
                 "findings_text": "全口牙龈红肿，探诊易出血。",
                 "consent_text": "可以，麻烦您检查吧。",
             },
-            "facts": [
-                {
-                    "code": "history.duration",
-                    "standard_fact": "牙龈疼痛病程约三年",
-                },
-                *extra_facts,
-            ],
             "diagnosis_rules": [
                 {
                     "diagnosis_type": DiagnosisType.FINAL,
@@ -186,12 +175,13 @@ def make_exam_data(
                 {
                     "code": "score.history.duration",
                     "dimension": "history",
-                    "label": "询问牙龈疼痛病程",
+                    "label": "记录牙龈疼痛病程",
                     "max_score": "2.00",
                     "evaluation_method": "rule",
                     "matching_config": {
-                        "source": "history_facts",
-                        "fact_codes": ["history.duration"],
+                        "source": "submission_keywords",
+                        "fields": ["chief_complaint"],
+                        "keywords": ["三年"],
                     },
                 },
                 {
@@ -202,7 +192,9 @@ def make_exam_data(
                     "evaluation_method": "rule",
                     "matching_config": {
                         "source": "submission_keywords",
-                        "submission_type": "history_summary",
+                        "fields": [
+                            "chief_complaint", "present_illness", "past_history", "family_history"
+                        ],
                         "keywords": ["牙龈疼痛", "三年"],
                         "match": "all",
                     },
@@ -326,6 +318,25 @@ def test_student_assignment_list_materializes_an_expired_active_session():
 
 
 @pytest.mark.django_db
+def test_assignment_without_patient_notes_cannot_start_or_continue():
+    _, student, assignment = make_exam_data()
+    session = start_session(assignment=assignment, student=student).session
+    CaseVersion.objects.filter(pk=assignment.case_version_id).update(patient_notes="")
+    session.refresh_from_db()
+
+    with pytest.raises(AssignmentUnavailableError, match="缺少患者病情资料"):
+        start_session(assignment=assignment, student=student)
+    with pytest.raises(AssignmentUnavailableError, match="缺少患者病情资料"):
+        ask_patient(
+            session=session,
+            student=student,
+            content="疼了多久？",
+            client_message_id="missing_notes_01",
+        )
+    assert not session.messages.exists()
+
+
+@pytest.mark.django_db
 def test_session_start_resumes_active_but_never_grants_second_attempt():
     portrait_id = "portrait-middle-aged-female-1"
     _, student, assignment = make_exam_data(suffix="2", avatar_asset_id=portrait_id)
@@ -376,7 +387,7 @@ def test_question_is_idempotent_and_sent_messages_are_immutable():
         client_message_id="question_0001",
     )
 
-    assert first.patient_message.content == "差不多有三年了。"
+    assert first.patient_message.content
     assert second.reused is True
     assert second.patient_message.id == first.patient_message.id
     assert Message.objects.filter(session=session).count() == 2
@@ -418,7 +429,7 @@ def test_interview_end_confirmation_controls_conversation_state_and_emits_event(
     )
     session.refresh_from_db()
     assert continued_question.interaction_type == "patient_answer"
-    assert continued_question.patient_message.content == "差不多有三年了。"
+    assert continued_question.patient_message.content
     assert session.interview_status == InterviewStatus.INTERVIEWING
 
     request_interview_end(session=session, student=student)
@@ -509,237 +520,39 @@ def test_interview_end_confirmation_uses_conservative_fallback_when_model_fails(
 
 
 @pytest.mark.django_db
-def test_local_router_matches_fact_content():
-    _, student, assignment = make_exam_data(suffix="0")
-    session = start_session(assignment=assignment, student=student).session
+class UnsafeNarrativeGateway(PatientGateway):
+    answers_with_full_context = True
 
-    exchange = ask_patient(
-        session=session,
-        student=student,
-        content="牙龈疼痛有多久了？",
-        client_message_id="question_fact_content_01",
-    )
+    def __init__(self, answer):
+        self.response = answer
 
-    assert exchange.patient_message.content == "差不多有三年了。"
-
-
-class DiagnosisLeakingGateway(PatientGateway):
-    def answer(self, *, question, facts, history, patient_style):
-        del question, history, patient_style
+    def answer(self, *, question, history, patient_style, physical_exam_available, patient_notes):
         return GatewayResult(
-            answer="医生，我这就是慢性牙周炎。",
-            fact_codes=[facts[0].code],
-            provider="test-provider",
-            model="leaky-model",
-            latency_ms=12,
-        )
-
-
-@pytest.mark.django_db
-def test_diagnosis_leak_is_replaced_by_safe_fact_response_and_audited():
-    _, student, assignment = make_exam_data(suffix="4")
-    session = start_session(assignment=assignment, student=student).session
-
-    exchange = ask_patient(
-        session=session,
-        student=student,
-        content="你的牙龈疼痛有多久？",
-        client_message_id="question_0002",
-        gateway=DiagnosisLeakingGateway(),
-    )
-
-    assert exchange.patient_message.content == "差不多有三年了。"
-    call = session.model_calls.get(patient_message__isnull=False)
-    assert call.status == ModelCallStatus.FAILED
-    assert call.error_code == "response_validation_failed"
-
-
-class SemanticRoutingGateway(PatientGateway):
-    def __init__(self):
-        self.histories = []
-        self.patient_styles = []
-
-    def route(self, *, question, facts, history, physical_exam_available=False):
-        assert question == "不舒服从什么时候开始的？"
-        assert physical_exam_available is True
-        self.histories.append(history)
-        return RoutingResult(
-            fact_codes=["history.duration"],
-            confidence=0.96,
-            provider="deepseek",
-            model="deepseek-v4-flash",
-            latency_ms=20,
-            input_tokens=40,
-            output_tokens=8,
-        )
-
-    def answer(self, *, question, facts, history, patient_style):
-        del question
-        assert history == self.histories[-1]
-        self.patient_styles.append(patient_style)
-        return GatewayResult(
-            answer="差不多有三年了。",
-            fact_codes=[facts[0].code],
-            provider="deepseek",
-            model="deepseek-v4-flash",
-            latency_ms=25,
-            input_tokens=30,
-            output_tokens=10,
-        )
-
-
-@pytest.mark.django_db
-def test_semantic_router_maps_natural_question_without_teacher_keyword():
-    _, student, assignment = make_exam_data(
-        suffix="0",
-        patient_prompt="请表现得有些紧张，只用一两句话回答。",
-    )
-    session = start_session(assignment=assignment, student=student).session
-    Message.objects.bulk_create(
-        [
-            Message(
-                session=session,
-                sequence=index * 2 + offset,
-                role=role,
-                content=f"第 {index + 1} 轮{content}",
-            )
-            for index in range(7)
-            for offset, role, content in (
-                (1, MessageRole.STUDENT, "学生问题"),
-                (2, MessageRole.PATIENT, "患者回答"),
-            )
-        ]
-    )
-    session.last_message_sequence = 14
-    session.save(update_fields=["last_message_sequence", "updated_at"])
-
-    gateway = SemanticRoutingGateway()
-    exchange = ask_patient(
-        session=session,
-        student=student,
-        content="不舒服从什么时候开始的？",
-        client_message_id="semantic_route_question_01",
-        gateway=gateway,
-    )
-
-    assert exchange.patient_message.content == "差不多有三年了。"
-    assert gateway.patient_styles == ["请表现得有些紧张，只用一两句话回答。"]
-    assert len(gateway.histories[0]) == 14
-    assert gateway.histories[0][0]["content"] == "第 1 轮学生问题"
-    assert gateway.histories[0][-1]["content"] == "第 7 轮患者回答"
-    route_call = session.model_calls.get(prompt_version=PATIENT_ROUTE_PROMPT_VERSION)
-    assert route_call.provider == "deepseek"
-    assert route_call.matched_fact_codes == ["history.duration"]
-    answer_call = session.model_calls.get(patient_message__isnull=False)
-    assert answer_call.matched_fact_codes == ["history.duration"]
-
-
-class WrittenFactRepeatingGateway(PatientGateway):
-    def answer(self, *, question, facts, history, patient_style):
-        del question, history, patient_style
-        return GatewayResult(
-            answer=facts[0].patient_expression,
-            fact_codes=[facts[0].code],
-            provider="test-provider",
-            model="written-note-model",
-            latency_ms=10,
-        )
-
-
-@pytest.mark.django_db
-def test_written_fact_is_replaced_by_spoken_response_and_audited():
-    _, student, assignment = make_exam_data(suffix="0")
-    session = start_session(assignment=assignment, student=student).session
-
-    exchange = ask_patient(
-        session=session,
-        student=student,
-        content="牙龈疼痛有多久了？",
-        client_message_id="written_fact_question_01",
-        gateway=WrittenFactRepeatingGateway(),
-    )
-
-    assert exchange.patient_message.content == "差不多有三年了。"
-    call = session.model_calls.get(patient_message__isnull=False)
-    assert call.status == ModelCallStatus.FAILED
-    assert call.error_code == "response_not_conversational"
-    assert call.prompt_version == "patient-answer-v5"
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize(
-    ("model_answer", "used_codes", "saved_answer", "saved_codes"),
-    [
-        (
-            "差不多三年了，刷牙的时候会更疼。",
-            ["history.duration", "history.trigger"],
-            "差不多三年了，刷牙的时候会更疼。",
-            ["history.duration", "history.trigger"],
-        ),
-        ("具体是什么感觉，我说不太清。", [], "具体是什么感觉，我说不太清。", []),
-        ("我得的是慢性牙周炎。", ["history.duration"], "这个我说不太清。", []),
-    ],
-)
-def test_model_answers_once_with_all_disclosable_facts_and_scores_used_codes(
-    monkeypatch, model_answer, used_codes, saved_answer, saved_codes
-):
-    monkeypatch.setenv("LLM_PROVIDER", "deepseek")
-    monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid")
-    monkeypatch.setenv("LLM_API_KEY", "test-key")
-    monkeypatch.setenv("LLM_MODEL", "test-model")
-    requests = []
-
-    def complete_json(self, *, messages, **kwargs):
-        requests.append(json.loads(messages[-1]["content"]))
-        return JsonCompletion(
-            data={
-                "answer": model_answer,
-                "fact_codes": used_codes,
-                "intent": "patient_question",
-                "turn_type": "ask_patient",
-                "confidence": 1.0,
-            },
-            provider=self.provider,
-            model=self.model,
+            answer=self.response,
+            provider="test",
+            model="unsafe-narrative-test",
             latency_ms=1,
         )
 
-    monkeypatch.setattr(OpenAICompatibleJsonClient, "complete_json", complete_json)
-    _, student, assignment = make_exam_data(extra_facts=[
-        {"code": "history.trigger", "standard_fact": "刷牙时牙龈更疼"},
-        {"code": "history.treatment", "standard_fact": "洗过牙"},
-        {
-            "code": "teacher.hidden",
-            "standard_fact": "教师专用事实",
-            "disclosure_mode": "never",
-        },
-    ])
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("answer", "error_code"), [
+    ("我得的是慢性牙周炎。", "response_validation_failed"),
+    ("牙龈疼痛病程约三年，无药物过敏。", "response_not_conversational"),
+])
+def test_unsafe_patient_narrative_reply_is_replaced(answer, error_code):
+    _, student, assignment = make_exam_data()
     session = start_session(assignment=assignment, student=student).session
-    question = "疼了多久、什么时候更疼、具体是怎么个痛法？"
     exchange = ask_patient(
         session=session,
         student=student,
-        content=question,
-        client_message_id="full_context_question_01",
+        content="疼了多久？",
+        client_message_id="unsafe_reply_01",
+        gateway=UnsafeNarrativeGateway(answer),
     )
 
-    [payload] = requests
-    assert payload["current_question"] == question
-    assert "医生您好，我的牙龈总是疼。" in {
-        entry["content"] for entry in payload["conversation_history"]
-    }
-    assert {fact["code"] for fact in payload["allowed_facts"]} == {
-        "history.duration", "history.trigger", "history.treatment",
-    }
-    assert "教师专用事实" not in str(payload)
-    assert "探诊易出血" not in str(payload)
-    assert exchange.patient_message.content == saved_answer
-    call = session.model_calls.get()
-    assert call.prompt_version == PATIENT_ANSWER_PROMPT_VERSION
-    assert call.matched_fact_codes == saved_codes
-    generate_assessment(session)
-    score = session.score_results.get(code="score.history.duration")
-    assert score.automatic_score == (2 if "history.duration" in saved_codes else 0)
+    assert exchange.patient_message.content == "这个我说不太清。"
+    assert session.model_calls.get().error_code == error_code
 
 
 @pytest.mark.django_db
@@ -774,35 +587,7 @@ def test_model_receives_the_whole_patient_narrative_without_fact_list(monkeypatc
     assert payload["patient_notes"] == notes
     assert "allowed_facts" not in payload
     assert exchange.patient_message.content == "差不多三年了，刷牙时更疼。"
-    assert session.model_calls.get().matched_fact_codes == []
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize("pain_quality", ["", "牙龈有针扎一样的刺痛"])
-def test_pain_quality_question_does_not_disclose_prior_treatment(pain_quality):
-    facts = [
-        {"code": "history.treatment", "standard_fact": "做过洗牙及药物治疗，具体不详"},
-        {"code": "history.trigger", "standard_fact": "刷牙时牙龈更疼"},
-    ]
-    if pain_quality:
-        facts.append({"code": "history.pain_quality", "standard_fact": pain_quality})
-    _, student, assignment = make_exam_data(extra_facts=facts)
-    session = start_session(assignment=assignment, student=student).session
-
-    exchange = ask_patient(
-        session=session,
-        student=student,
-        content="具体是怎么个痛法？",
-        client_message_id="pain_quality_question_01",
-    )
-
-    route_call = session.model_calls.get(prompt_version=PATIENT_ROUTE_PROMPT_VERSION)
-    if pain_quality:
-        assert "针扎" in exchange.patient_message.content
-        assert route_call.matched_fact_codes == ["history.pain_quality"]
-    else:
-        assert exchange.patient_message.content == "具体是什么感觉，我也说不太清。"
-        assert route_call.matched_fact_codes == []
+    assert session.model_calls.count() == 1
 
 
 @pytest.mark.django_db
@@ -825,7 +610,6 @@ def test_unrelated_question_uses_system_default_response_after_empty_route():
     answer_call = session.model_calls.get(patient_message__isnull=False)
     assert answer_call.provider == "rules"
     assert answer_call.model == "unknown-fact-policy-v2"
-    assert answer_call.matched_fact_codes == []
 
 
 @pytest.mark.django_db
@@ -881,27 +665,15 @@ def test_physical_exam_request_releases_once_reopens_and_is_traceably_scored():
             self,
             *,
             question,
-            facts,
             history,
             physical_exam_available=False,
         ):
-            del question, facts, physical_exam_available
+            del question, physical_exam_available
             self.history = history
             return RoutingResult(
-                fact_codes=["history.duration"],
                 confidence=1.0,
                 provider="test",
                 model="capturing-router",
-                latency_ms=1,
-            )
-
-        def answer(self, *, question, facts, history, patient_style):
-            del question, history, patient_style
-            return GatewayResult(
-                answer="差不多三年了。",
-                fact_codes=[facts[0].code],
-                provider="test",
-                model="capturing-patient",
                 latency_ms=1,
             )
 
@@ -940,16 +712,17 @@ def test_physical_exam_request_releases_once_reopens_and_is_traceably_scored():
 
 
 class ContextAwareFollowUpGateway(PatientGateway):
+    answers_with_full_context = True
+
     def __init__(self):
         self.route_histories = []
         self.answer_calls = 0
         self.follow_up_calls = []
 
-    def route(self, *, question, facts, history, physical_exam_available=False):
-        del facts, physical_exam_available
+    def route(self, *, question, history, physical_exam_available=False):
+        del physical_exam_available
         if "检查一下" in question:
             return RoutingResult(
-                fact_codes=[],
                 confidence=1.0,
                 provider="test-provider",
                 model="tracking-router",
@@ -959,7 +732,6 @@ class ContextAwareFollowUpGateway(PatientGateway):
             )
         self.route_histories.append(history)
         return RoutingResult(
-            fact_codes=["history.duration"],
             confidence=1.0,
             provider="test-provider",
             model="tracking-router",
@@ -1020,24 +792,36 @@ class ContextAwareFollowUpGateway(PatientGateway):
             latency_ms=2,
         )
 
-    def answer(self, *, question, facts, history, patient_style):
-        del history, patient_style
-        self.answer_calls += 1
+    def answer(self, *, question, history, patient_style, physical_exam_available, patient_notes):
+        turn = self.route(
+            question=question, history=history, physical_exam_available=physical_exam_available
+        )
+        answer = "这个我说不太清。"
+        if (
+            turn.intent != PHYSICAL_EXAM_INTENT
+            and turn.student_turn == STUDENT_TURN_ASK_PATIENT
+            and question not in ("牙龈炎", "您今天坐什么交通工具来的？")
+        ):
+            self.answer_calls += 1
+            answer = "没有，我没有药物过敏。" if "过敏" in question else "差不多有三年了。"
         return GatewayResult(
-            answer=("没有，我没有药物过敏。" if "过敏" in question else "差不多有三年了。"),
-            fact_codes=[facts[0].code],
+            answer=answer,
             provider="test-provider",
             model="tracking-patient",
             latency_ms=1,
+            intent=turn.intent,
+            student_turn=turn.student_turn,
+            confidence=turn.confidence,
         )
 
 
 class TerseAnswerMisclassifiedGateway(ContextAwareFollowUpGateway):
-    def route(self, *, question, facts, history, physical_exam_available=False):
+    answers_with_full_context = False
+
+    def route(self, *, question, history, physical_exam_available=False):
         if question in ("牙龈炎", "您今天坐什么交通工具来的？"):
             self.route_histories.append(history)
             return RoutingResult(
-                fact_codes=[],
                 confidence=0.9,
                 provider="test-provider",
                 model="misclassifying-router",
@@ -1046,7 +830,6 @@ class TerseAnswerMisclassifiedGateway(ContextAwareFollowUpGateway):
             )
         return super().route(
             question=question,
-            facts=facts,
             history=history,
             physical_exam_available=physical_exam_available,
         )
@@ -1482,7 +1265,7 @@ def test_student_api_runs_idempotent_interview_exchange():
     second = client.post(message_url, payload, format="json")
 
     assert first.status_code == 200
-    assert first.json()["patient_message"]["content"] == "差不多有三年了。"
+    assert first.json()["patient_message"]["content"]
     assert second.status_code == 200
     assert second.json()["reused"] is True
     assert second.json()["patient_message"]["id"] == first.json()["patient_message"]["id"]
@@ -1730,8 +1513,8 @@ def test_rule_scoring_is_traceable_and_marks_non_rule_items_pending():
 
     fact_result = session.score_results.get(code="score.history.duration")
     assert fact_result.decision == ScoreDecision.ACHIEVED
-    assert len(fact_result.evidence_message_ids) == 2
-    assert "牙龈疼痛有多久了" in fact_result.evidence_excerpt
+    assert len(fact_result.evidence_submission_ids) == 1
+    assert "牙龈疼痛已有三年" in fact_result.evidence_excerpt
     assert session.score_results.get(code="score.communication").decision == ScoreDecision.PENDING
 
     assessment.feedback_summary = "试图覆盖"

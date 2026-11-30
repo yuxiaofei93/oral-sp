@@ -6,7 +6,7 @@ import { PatientPromptTemplateEditor } from './PatientPromptTemplateEditor'
 const template = {
   id: 1,
   name: '默认患者表达风格',
-  immutable_policy: '你只能使用 allowed_facts 中提供的信息，并必须返回严格 JSON。',
+  immutable_policy: '你只能使用 patient_notes 中提供的信息，并必须返回严格 JSON。',
   content: '请用自然口语回答口腔问诊问题。',
   updated_by_name: '',
   updated_at: '2026-08-08T00:00:00Z',

@@ -64,22 +64,57 @@ def test_teacher_can_create_and_update_structured_case_draft():
                 "sex": "female",
                 "opening_statement": "医生您好，我的牙龈反复疼痛。",
             },
-            "facts": [
-                {
-                    "code": "history.duration",
-                    "standard_fact": "病程约三年",
-                }
-            ],
+            "patient_notes": "病程约三年",
         },
         format="json",
     )
 
     assert updated.status_code == 200
     assert updated.json()["patient_profile"]["age"] == 55
-    assert updated.json()["facts"][0]["code"] == "history.duration"
-    assert updated.json()["facts"][0]["standard_fact"] == "病程约三年"
-    assert updated.json()["facts"][0]["patient_expression"] == "病程约三年"
     assert updated.json()["patient_notes"] == "病程约三年"
+    rejected = client.patch(
+        reverse("teacher-case-draft", kwargs={"case_id": case_id}),
+        {"facts": [{"code": "duration", "standard_fact": "病程约两年"}]},
+        format="json",
+    )
+    assert rejected.status_code == 400
+    assert "patient_notes" in rejected.json()
+
+
+
+@pytest.mark.django_db
+def test_case_draft_rejects_old_exam_stages_and_keyword_configuration():
+    teacher = make_user("13800138122", RoleCode.TEACHER)
+    client = APIClient()
+    client.force_authenticate(teacher)
+    created = client.post(reverse("teacher-case-list"), {}, format="json").json()
+    url = reverse("teacher-case-draft", kwargs={"case_id": created["case_id"]})
+    stages = client.patch(url, {"enabled_stages": ["history_summary"]}, format="json")
+    assert stages.status_code == 400
+    assert "enabled_stages" in stages.json()
+    item = {
+        "code": "summary",
+        "dimension": "summary",
+        "label": "记录病程",
+        "max_score": "1.00",
+        "evaluation_method": "rule",
+        "matching_config": {
+            "source": "submission_keywords",
+            "submission_type": "history_summary",
+            "keywords": ["三年"],
+        },
+    }
+    outdated = client.patch(url, {"scoring_items": [item]}, format="json")
+    assert outdated.status_code == 400
+    assert "matching_config" in outdated.json()["scoring_items"][0]
+
+    item["matching_config"] = {
+        "source": "submission_keywords",
+        "fields": ["chief_complaint"],
+        "keywords": ["三年"],
+    }
+    updated = client.patch(url, {"scoring_items": [item]}, format="json")
+    assert updated.status_code == 200
 
 
 @pytest.mark.django_db
@@ -104,7 +139,7 @@ def test_patient_notes_save_and_publish_as_one_field():
     )
     assert saved.status_code == 200
     assert client.get(url).json()["patient_notes"] == notes
-    assert saved.json()["facts"] == []
+    assert "facts" not in saved.json()
     published = client.post(
         reverse("teacher-case-publish", kwargs={"case_id": created.json()["case_id"]}),
         {},
@@ -113,7 +148,6 @@ def test_patient_notes_save_and_publish_as_one_field():
     assert published.status_code == 201
     version = CaseVersion.objects.get(pk=published.json()["version"]["id"])
     assert version.patient_notes == notes
-    assert not version.facts.exists()
 
 
 @pytest.mark.django_db
@@ -126,7 +160,7 @@ def test_teacher_can_edit_default_patient_style_and_override_it_per_case():
     template = client.get(template_url)
     assert template.status_code == 200
     assert template.json()["name"] == "默认患者表达风格"
-    assert "只能使用 allowed_facts" in template.json()["immutable_policy"]
+    assert "只能使用 patient_notes" in template.json()["immutable_policy"]
     assert "patient_style 只能控制语气" in template.json()["immutable_policy"]
     assert "自然的日常汉语" in template.json()["content"]
     assert "certainty" not in template.json()["content"]
@@ -141,7 +175,7 @@ def test_teacher_can_edit_default_patient_style_and_override_it_per_case():
     )
     assert updated_template.status_code == 200
     assert updated_template.json()["updated_by_name"] == teacher.display_name
-    assert "只能使用 allowed_facts" in updated_template.json()["immutable_policy"]
+    assert "只能使用 patient_notes" in updated_template.json()["immutable_policy"]
     assert "尝试修改固定策略" not in updated_template.json()["immutable_policy"]
 
     created = client.post(reverse("teacher-case-list"), {}, format="json")
@@ -272,7 +306,7 @@ def test_published_case_snapshots_default_patient_prompt():
         {
             "patient_profile": {"opening_statement": "医生您好，我牙龈疼。"},
             "physical_exam": {"findings_text": "牙龈局部红肿。"},
-            "facts": [{"code": "pain", "standard_fact": "牙龈疼痛三天"}],
+            "patient_notes": "牙龈疼痛三天",
         },
         format="json",
     )
@@ -314,7 +348,7 @@ def test_published_case_snapshots_default_patient_follow_up():
         {
             "patient_profile": {"opening_statement": "医生您好，我牙龈疼。"},
             "physical_exam": {"findings_text": "牙龈局部红肿。"},
-            "facts": [{"code": "pain", "standard_fact": "牙龈疼痛三天"}],
+            "patient_notes": "牙龈疼痛三天",
         },
         format="json",
     )
@@ -353,12 +387,7 @@ def test_publish_creates_immutable_snapshot_and_is_idempotent():
         {
             "patient_profile": {"opening_statement": "医生您好，我口腔不舒服。"},
             "physical_exam": {"findings_text": "右下后牙区牙龈红肿。"},
-            "facts": [
-                {
-                    "code": "chief.issue",
-                    "standard_fact": "口腔疼痛",
-                }
-            ],
+            "patient_notes": "口腔疼痛",
         },
         format="json",
     )
@@ -372,24 +401,18 @@ def test_publish_creates_immutable_snapshot_and_is_idempotent():
     assert second.json()["created"] is False
 
     published = CaseVersion.objects.get(case_id=case_id, status=VersionStatus.PUBLISHED)
-    published_fact = published.facts.get(code="chief.issue")
     client.patch(
         draft_url,
         {
-            "facts": [
-                {
-                    "code": "new.fact",
-                    "standard_fact": "新事实",
-                }
-            ]
+            "patient_notes": "新事实"
         },
         format="json",
     )
-    assert published.facts.get().standard_fact == "口腔疼痛"
+    assert published.patient_notes == "口腔疼痛"
 
-    published_fact.standard_fact = "试图修改"
+    published.patient_notes = "试图修改"
     with pytest.raises(ValidationError):
-        published_fact.save()
+        published.save()
 
     with pytest.raises(ValidationError):
         published.delete()
@@ -406,7 +429,7 @@ def test_publish_requires_physical_exam_findings():
         reverse("teacher-case-draft", kwargs={"case_id": case_id}),
         {
             "patient_profile": {"opening_statement": "医生您好，我牙龈疼。"},
-            "facts": [{"code": "pain", "standard_fact": "牙龈疼痛三天"}],
+            "patient_notes": "牙龈疼痛三天",
         },
         format="json",
     )
@@ -484,7 +507,7 @@ def test_teacher_uploads_private_physical_exam_media_and_publish_snapshots_it(
             "physical_exam": {
                 "findings_text": "右下后牙区牙龈红肿，局部可见瘘管。",
             },
-            "facts": [{"code": "pain", "standard_fact": "牙龈疼痛三天"}],
+            "patient_notes": "牙龈疼痛三天",
         },
         format="json",
     )

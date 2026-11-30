@@ -9,6 +9,20 @@ from django.db.models import Q
 from modules.cases.models import CaseVersion, VersionStatus
 from modules.teaching.models import ClassGroup
 
+CASE_RECORD_FIELDS = (
+    "chief_complaint",
+    "present_illness",
+    "past_history",
+    "family_history",
+    "diagnosis",
+    "treatment",
+    "medical_advice",
+)
+
+
+def empty_case_record() -> dict[str, str]:
+    return dict.fromkeys(CASE_RECORD_FIELDS, "")
+
 
 class AssignmentStatus(models.TextChoices):
     OPEN = "open", "进行中"
@@ -141,7 +155,7 @@ class SimulationSession(models.Model):
     completed_at = models.DateTimeField(null=True, blank=True)
     retention_expires_at = models.DateTimeField()
     last_message_sequence = models.PositiveIntegerField(default=0)
-    case_draft = models.JSONField(default=dict, blank=True)
+    case_draft = models.JSONField(default=empty_case_record, blank=True)
     case_draft_revision = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -397,7 +411,7 @@ class ModelCall(models.Model):
     model = models.CharField(max_length=120)
     prompt_version = models.CharField(max_length=40, default="patient-v1")
     request_hash = models.CharField(max_length=64)
-    matched_fact_codes = models.JSONField(default=list)
+    follow_up_question_index = models.PositiveSmallIntegerField(null=True, blank=True)
     routed_intent = models.CharField(max_length=40, blank=True)
     route_confidence = models.DecimalField(
         max_digits=5,
