@@ -82,4 +82,4 @@ curl --head https://wishine.top/oral-sp/student/assignments
 
 学生端和教师端共享登录会话。专属 Cookie `oral_sp_sessionid` 和 `oral_sp_csrftoken` 的作用路径是 `/oral-sp/`。API 返回的私有媒体链接使用 `/oral-sp/api/` 前缀。
 
-自动更新脚本负责应用部署。Nginx 路由片段按本节安装，数据库初始化见 [删档升级](deployment-aliyun-debian.md#删档升级)。
+自动更新脚本负责应用部署。Nginx 路由片段按本节安装，首次部署的数据库初始化见 [初始化 SQLite](deployment-aliyun-debian.md#7-初始化-sqlite)。

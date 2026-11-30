@@ -501,9 +501,6 @@ const validationFieldLabels: Record<string, string> = {
   consent_text: '患者同意语',
   code: '编码',
   category: '分类',
-  patient_expression: '内容',
-  disclosure_mode: '披露方式',
-  certainty: '患者确定程度',
   name: '名称',
   result_text: '向学生释放的结果',
   teacher_interpretation: '教师标准解读',
@@ -852,20 +849,6 @@ export function createTeachingClass(payload: { name: string; teacher_id?: string
 export function setTeachingClassActive(classId: string, isActive: boolean): Promise<void> {
   return mutate('PATCH', `/oral-sp/api/teacher/teaching/classes/${classId}/`, {
     is_active: isActive,
-  })
-}
-
-export function removeClassStudent(classId: string, studentId: string): Promise<void> {
-  return mutate('DELETE', `/oral-sp/api/teacher/teaching/classes/${classId}/students/${studentId}/`)
-}
-
-export function transferClassStudent(
-  classId: string,
-  studentId: string,
-  targetClassId: string,
-): Promise<void> {
-  return mutate('PATCH', `/oral-sp/api/teacher/teaching/classes/${classId}/students/${studentId}/`, {
-    target_class_id: targetClassId,
   })
 }
 

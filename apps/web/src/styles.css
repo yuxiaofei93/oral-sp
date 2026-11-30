@@ -419,8 +419,7 @@ h1 {
 }
 
 .workbench-header p,
-.message span,
-.case-record-form__stage p {
+.message span {
   color: var(--clinical-muted);
   font-size: 13px;
 }
@@ -596,10 +595,6 @@ h1 {
   grid-template-columns: minmax(0, 1.45fr) minmax(400px, 0.95fr);
   align-items: start;
   gap: 18px;
-}
-
-.workbench-layout.is-review {
-  grid-template-columns: 1fr;
 }
 
 .consultation-panel,
@@ -1186,28 +1181,6 @@ h1 {
   stroke-linejoin: round;
 }
 
-.conversation-locked {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 76px;
-  padding: 18px;
-  border-top: 1px solid #e0e5eb;
-  color: #6f7b87;
-  background: #fafbfc;
-  font-size: 13px;
-}
-
-.conversation-locked svg {
-  width: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
 .clinical-panel {
   position: sticky;
   top: 16px;
@@ -1293,31 +1266,6 @@ h1 {
 .feedback-content h4,
 .feedback-content p {
   margin: 0;
-}
-
-.case-record-form__stage {
-  padding: 3px 3px 6px;
-}
-
-.case-record-form__stage > span {
-  color: var(--clinical-focus);
-  font-size: 11px;
-  font-weight: 750;
-  letter-spacing: .04em;
-}
-
-.case-record-form__stage h3 {
-  margin-top: 3px;
-  color: #152b43;
-  font-size: 19px;
-  line-height: 1.3;
-}
-
-.case-record-form__stage p {
-  margin-top: 5px;
-  color: var(--clinical-muted);
-  font-size: 12px;
-  line-height: 1.6;
 }
 
 .case-record-section {
@@ -1556,8 +1504,7 @@ h1 {
   color: var(--clinical-muted);
 }
 
-.feedback-items,
-.submission-records {
+.feedback-items {
   display: grid;
   gap: 10px;
 }
@@ -1626,8 +1573,7 @@ h1 {
   font-weight: 700;
 }
 
-.feedback-items article,
-.submission-records article {
+.feedback-items article {
   display: grid;
   gap: 8px;
   padding: 14px;
@@ -1648,13 +1594,7 @@ h1 {
   white-space: pre-wrap;
 }
 
-.management-form--single {
-  width: min(100%, 620px);
-}
-
-.compact-form,
-.assignment-form,
-.roster-card {
+.assignment-form {
   display: grid;
   gap: 14px;
   padding: 22px;
@@ -1663,13 +1603,6 @@ h1 {
   background: var(--clinical-surface);
 }
 
-.compact-form h3,
-.roster-card h3,
-.roster-card p {
-  margin: 0;
-}
-
-.compact-form label,
 .assignment-form label {
   display: grid;
   gap: 7px;
@@ -1678,8 +1611,6 @@ h1 {
   font-weight: 650;
 }
 
-.compact-form input,
-.compact-form select,
 .assignment-form input,
 .assignment-form select {
   width: 100%;
@@ -1692,15 +1623,12 @@ h1 {
   outline: none;
 }
 
-.compact-form input:focus,
-.compact-form select:focus,
 .assignment-form input:focus,
 .assignment-form select:focus {
   border-color: var(--clinical-focus);
   box-shadow: 0 0 0 3px rgb(23 74 128 / 12%);
 }
 
-.compact-form .button,
 .assignment-form .button {
   justify-self: start;
 }
@@ -1839,62 +1767,12 @@ h1 {
   background: #e2e6eb;
 }
 
-.class-list__header .class-list__actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
 .class-list header span,
 .class-list > article > p,
 .exam-list__header span,
-.exam-list p,
-.roster-card > div > p,
-.roster-list span {
+.exam-list p {
   color: var(--clinical-muted);
   font-size: 13px;
-}
-
-.roster-list {
-  display: grid;
-  gap: 8px;
-}
-
-.roster-list article {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 14px;
-  border-radius: 11px;
-  background: #f4f6f8;
-}
-
-.roster-list article > div {
-  display: grid;
-  gap: 3px;
-}
-
-.roster-list article > .roster-list__actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-}
-
-.roster-list__transfer-field {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.roster-list__transfer-field select {
-  min-height: 38px;
-  border: 1px solid #cad2da;
-  border-radius: 9px;
-  padding: 7px 10px;
-  color: var(--clinical-ink);
-  background: var(--clinical-surface);
 }
 
 .text-button--danger {
@@ -2233,17 +2111,6 @@ h1 {
 .record-section h4,
 .record-section > p {
   margin: 0;
-}
-
-.submission-records pre {
-  margin: 0;
-  overflow-x: auto;
-  border-radius: 9px;
-  padding: 10px;
-  color: #304050;
-  background: #edf1f6;
-  font: 13px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace;
-  white-space: pre-wrap;
 }
 
 .teacher-review form {
@@ -2752,12 +2619,6 @@ h1 {
   background: var(--clinical-surface);
 }
 
-.navigation-label {
-  padding: 4px 10px 8px;
-  color: var(--clinical-muted);
-  font-size: 12px;
-}
-
 .teacher-tabs a {
   display: block;
   border-radius: var(--clinical-radius);
@@ -2900,7 +2761,7 @@ h1 {
   .auth-card.auth-card--account { padding-inline: 12px; }
   .teacher-area { grid-template-columns: 86px minmax(0, 1fr); }
   .teacher-tabs { padding-inline: 4px; }
-  .teacher-tabs a, .navigation-label { padding-inline: 6px; }
+  .teacher-tabs a { padding-inline: 6px; }
   .workspace-header { flex-wrap: wrap; gap: 8px; }
   .workspace-table td, .workspace-table th { padding-inline: 8px; }
 }
@@ -3051,7 +2912,7 @@ h1 {
 }
 
 .teacher-content :is(.class-list, .exam-list) > article,
-.teacher-content :is(.compact-form, .roster-card, .assignment-form, .student-filters, .student-table-wrap, .editor-card, .record-section) {
+.teacher-content :is(.assignment-form, .student-filters, .student-table-wrap, .editor-card, .record-section) {
   border-radius: 12px;
 }
 
@@ -3107,7 +2968,7 @@ h1 {
   }
   .teacher-tabs svg { flex-basis: 14px; width: 14px; height: 14px; }
   .teacher-content > :is(.teacher-workspace, .case-editor) { padding: 16px 12px; }
-  .class-list__header, .class-list__header .class-list__actions, .class-list__identity { flex-wrap: wrap; }
+  .class-list__header, .class-list__identity { flex-wrap: wrap; }
   .student-filters { grid-template-columns: minmax(0, 1fr); padding: 14px; }
   .exam-list > article { padding: 14px; }
 }

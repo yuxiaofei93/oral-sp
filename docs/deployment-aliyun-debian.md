@@ -252,9 +252,9 @@ cd /home/nick/oral-sp
 
 不要使用 `sudo ./deploy/update-production.sh`；脚本会在需要备份、迁移和重启服务时自行调用 `sudo`。
 
-### 删档升级
+### 从旧迁移基线切换到空数据库
 
-本次发布以新的 Django 迁移基线初始化数据库。先停止 API 服务，并在 `.env.production` 中把 `DATABASE_URL` 改为新的空数据库。SQLite 可以使用服务账号有权写入的目录下的新文件名，例如 `var/production-reset.sqlite3`。旧数据库由部署人员自行归档或清理，需要保留的资料应在重建前留存。
+仍使用旧 Django 迁移基线的部署，可切换至空数据库以使用当前迁移基线。先停止 API 服务，并在 `.env.production` 中把 `DATABASE_URL` 改为新的空数据库。SQLite 可以使用服务账号有权写入的目录下的新文件名，例如 `var/production-reset.sqlite3`。旧数据库由部署人员自行归档或清理，需要保留的资料应在重建前留存。
 
 ```bash
 sudo systemctl stop oral-sp-api

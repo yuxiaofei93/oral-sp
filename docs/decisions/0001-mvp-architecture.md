@@ -9,7 +9,7 @@
 
 - React、TypeScript 和 Vite 构建浏览器端。
 - Django 5.2 LTS 和 Django REST Framework 提供 API、认证、领域规则和管理能力。
-- PostgreSQL 保存结构化业务数据。
+- 本地开发和内测使用 SQLite，保留 PostgreSQL 支持。
 - Nginx 提供静态前端并反向代理 `/api/`。
 - 外部模型只能通过内部 LLM Gateway 访问。
 
@@ -18,12 +18,11 @@
 目标 MVP 主机可能只有 1 核 1 GB：
 
 - API 默认一个 worker。
-- PostgreSQL 最大连接数 30，使用保守的内存参数。
 - 不部署本地大模型、MinIO、Redis 或 Celery。
 - 前端构建为静态文件，由 Nginx 提供。
 - 耗时模型调用不得持有数据库事务。
 
-SQLite 适合单机演示，但不作为课堂部署数据库。学生集中提交消息、自动保存病例草稿和交卷时会产生并发写入，PostgreSQL 的并发和约束更符合系统需求。
+如果课堂并发写入超过 SQLite 的承载能力，部署时可迁移至 PostgreSQL。
 
 ## 模块边界
 
