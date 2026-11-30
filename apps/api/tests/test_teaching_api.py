@@ -1,6 +1,7 @@
 import pytest
 from django.contrib.auth import get_user_model
 from django.urls import reverse
+from django.utils.dateparse import parse_datetime
 from rest_framework.test import APIClient
 
 from modules.accounts.models import Role, RoleCode
@@ -49,6 +50,7 @@ def test_administrator_creates_class_for_teacher_who_can_view_registered_student
     assert roster["student_count"] == 1
     assert roster["students"][0]["display_name"] == RoleCode.STUDENT
     assert roster["students"][0]["email"] == student.email
+    assert parse_datetime(roster["students"][0]["date_joined"]) == student.date_joined
 
 
 @pytest.mark.django_db

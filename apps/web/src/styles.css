@@ -1778,31 +1778,33 @@ h1 {
   margin: 3px 0 0;
 }
 
-.class-list details > summary {
-  cursor: pointer;
-}
-
 .class-roster {
-  display: grid;
-  gap: 8px;
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
 }
 
-.class-roster li {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
+.class-roster :is(th, td) {
   padding: 8px 12px;
-  border-radius: 8px;
-  background: #f4f6f8;
+  border-bottom: 1px solid var(--clinical-border);
+  text-align: left;
   overflow-wrap: anywhere;
 }
 
-.class-roster span,
-.class-roster-empty {
-  color: var(--clinical-muted);
+.class-roster th {
+  background: #f4f6f8;
+}
+
+.class-roster th:first-child {
+  width: 24%;
+}
+
+.class-roster th:last-child {
+  width: 32%;
+}
+
+.class-roster tbody tr:last-child td {
+  border-bottom: 0;
 }
 
 .class-list__header {

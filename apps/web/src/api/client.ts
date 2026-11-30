@@ -392,6 +392,7 @@ export type RosterStudent = {
   id: string
   email: string
   display_name: string
+  date_joined: string
   created_at: string
 }
 

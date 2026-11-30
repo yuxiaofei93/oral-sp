@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ClassManagement } from './ClassManagement'
@@ -10,7 +10,13 @@ const classRecord = {
   created_by_name: '教师甲',
   is_active: true,
   student_count: 1,
-  students: [{ id: 'student-1', display_name: '林晓雅', email: 'lin@example.com', created_at: '2026-08-04T00:00:00Z' }],
+  students: [{
+    id: 'student-1',
+    display_name: '林晓雅',
+    email: 'lin@example.com',
+    created_at: '2026-08-04T00:00:00Z',
+    date_joined: '2026-08-01T12:00:00Z',
+  }],
   created_at: '2026-08-04T00:00:00Z',
 }
 
@@ -100,9 +106,14 @@ describe('ClassManagement', () => {
     const { rerender } = render(<ClassManagement />)
     await screen.findByText('已删除')
     expect(screen.getByRole('heading', { name: '我的班级' })).toBeInTheDocument()
-    fireEvent.click(screen.getAllByText('成员名单')[0])
-    expect(screen.getByText('林晓雅')).toBeVisible()
-    expect(screen.getByText('lin@example.com')).toBeVisible()
+    const roster = within(screen.getByRole('table', { name: 'A 班成员名单' }))
+    expect(roster.getByRole('columnheader', { name: '姓名' })).toBeVisible()
+    expect(roster.getByRole('columnheader', { name: '邮箱' })).toBeVisible()
+    expect(roster.getByRole('columnheader', { name: '注册时间' })).toBeVisible()
+    expect(roster.getByRole('time')).toHaveAttribute('datetime', '2026-08-01T12:00:00Z')
+    expect(roster.getByRole('cell', { name: '林晓雅' })).toBeVisible()
+    expect(roster.getByRole('cell', { name: 'lin@example.com' })).toBeVisible()
+    expect(within(screen.getByRole('table', { name: 'B 班成员名单' })).getByText('暂无成员。')).toBeVisible()
     expect(screen.queryByRole('button', { name: '创建班级' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '删除班级' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '恢复班级' })).not.toBeInTheDocument()

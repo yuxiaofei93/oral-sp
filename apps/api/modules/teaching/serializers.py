@@ -11,9 +11,11 @@ class StudentRosterSerializer(serializers.ModelSerializer):
     email = serializers.EmailField(source="student.email", read_only=True)
     display_name = serializers.CharField(source="student.display_name", read_only=True)
 
+    date_joined = serializers.DateTimeField(source="student.date_joined", read_only=True)
+
     class Meta:
         model = ClassMembership
-        fields = ["id", "email", "display_name", "created_at"]
+        fields = ["id", "email", "display_name", "created_at", "date_joined"]
 
 
 class ClassGroupSerializer(serializers.ModelSerializer):

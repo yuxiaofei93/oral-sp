@@ -10,6 +10,11 @@ import {
   setTeachingClassActive,
 } from '../api/client'
 
+const registrationDateTime = new Intl.DateTimeFormat('zh-CN', {
+  dateStyle: 'short',
+  timeStyle: 'short',
+})
+
 export function ClassManagement({ isAdministrator = false }: { isAdministrator?: boolean }) {
   const [classes, setClasses] = useState<TeachingClass[]>([])
   const [creating, setCreating] = useState(false)
@@ -139,19 +144,33 @@ export function ClassManagement({ isAdministrator = false }: { isAdministrator?:
                 </button>
               )}
             </header>
-            <details>
-              <summary>成员名单</summary>
-              {classGroup.students.length ? (
-                <ul className="class-roster">
-                  {classGroup.students.map((student) => (
-                    <li key={student.id}>
-                      <strong>{student.display_name}</strong>
-                      <span>{student.email}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : <p className="class-roster-empty">暂无成员。</p>}
-            </details>
+            <table className="class-roster" aria-label={`${classGroup.name}成员名单`}>
+              <thead>
+                <tr>
+                  <th scope="col">姓名</th>
+                  <th scope="col">邮箱</th>
+                  <th scope="col">注册时间</th>
+                </tr>
+              </thead>
+              <tbody>
+                {classGroup.students.map((student) => (
+                  <tr key={student.id}>
+                    <td>{student.display_name}</td>
+                    <td>{student.email}</td>
+                    <td>
+                      {student.date_joined ? (
+                        <time dateTime={student.date_joined}>
+                          {registrationDateTime.format(new Date(student.date_joined))}
+                        </time>
+                      ) : '—'}
+                    </td>
+                  </tr>
+                ))}
+                {classGroup.students.length === 0 && (
+                  <tr><td colSpan={3}>暂无成员。</td></tr>
+                )}
+              </tbody>
+            </table>
           </article>
         ))}
       </div>
