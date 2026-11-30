@@ -199,12 +199,15 @@ def test_verification_code_resend_has_a_cooldown():
 
 @pytest.mark.django_db
 def test_login_normalizes_email_and_returns_a_generic_error():
-    User.objects.create_user(email="student@example.com", password=PASSWORD, display_name="学生乙")
+    student = User.objects.create_user(
+        email="student@example.com", password=PASSWORD, display_name="学生乙"
+    )
+    student.roles.add(Role.objects.get(code=RoleCode.STUDENT))
     client = Client(enforce_csrf_checks=True)
 
     failed = csrf_post(
         client,
-        reverse("auth-login"),
+        reverse("auth-student-login"),
         {"email": "unknown@example.com", "password": "wrong-password"},
     )
     assert failed.status_code == 400
@@ -212,12 +215,27 @@ def test_login_normalizes_email_and_returns_a_generic_error():
 
     response = csrf_post(
         client,
-        reverse("auth-login"),
+        reverse("auth-student-login"),
         {"email": " STUDENT@Example.COM ", "password": PASSWORD},
     )
     assert response.status_code == 200
     assert response.json()["email"] == "student@example.com"
     assert response.json()["class_names"] == []
+
+
+@pytest.mark.django_db
+def test_student_login_rejects_teacher_accounts_and_old_login_route():
+    teacher = User.objects.create_user(
+        email="teacher-only@example.com", password=PASSWORD, display_name="教师"
+    )
+    teacher.roles.add(Role.objects.get(code=RoleCode.TEACHER))
+    client = Client(enforce_csrf_checks=True)
+    credentials = {"email": teacher.email, "password": PASSWORD}
+
+    assert csrf_post(client, "/api/auth/login/", credentials).status_code == 404
+    denied = csrf_post(client, reverse("auth-student-login"), credentials)
+    assert denied.status_code == 400
+    assert denied.json() == {"detail": "邮箱或密码错误。"}
 
 
 @pytest.mark.django_db

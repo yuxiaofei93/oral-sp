@@ -13,7 +13,7 @@ import {
   requestPasswordResetCode,
   requestRegistrationCode,
   resetPassword,
-  signIn,
+  signInStudent,
   signOut,
 } from '../api/client'
 import { StudentAssignments } from '../student/StudentAssignments'
@@ -209,7 +209,7 @@ export function AuthPanel({ portal }: AuthPanelProps) {
           })
         : portal === 'teacher'
           ? await signInTeacher({ account_id: teacherAccountId, password })
-          : await signIn({ email, password })
+          : await signInStudent({ email, password })
       setUser(nextUser)
     } catch (requestError: unknown) {
       setError(requestError instanceof ApiError ? requestError.message : '请求失败，请稍后重试。')

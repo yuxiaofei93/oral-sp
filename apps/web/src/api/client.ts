@@ -688,15 +688,15 @@ export async function listTeacherLoginAccounts(): Promise<TeacherLoginAccount[]>
 }
 
 export function signInTeacher(payload: { account_id: string; password: string }): Promise<CurrentUser> {
-  return mutate<CurrentUser>('POST', '/api/auth/teacher-login/', payload)
+  return mutate<CurrentUser>('POST', '/oral-sp/api/auth/teacher-login/', payload)
 }
 
-export function signIn(payload: AuthPayload): Promise<CurrentUser> {
-  return mutate<CurrentUser>('POST', '/api/auth/login/', payload)
+export function signInStudent(payload: AuthPayload): Promise<CurrentUser> {
+  return mutate<CurrentUser>('POST', '/oral-sp/api/auth/student-login/', payload)
 }
 
 export function signOut(): Promise<void> {
-  return mutate<void>('POST', '/api/auth/logout/')
+  return mutate<void>('POST', '/oral-sp/api/auth/logout/')
 }
 
 export async function listTeacherCases(): Promise<CaseSummary[]> {

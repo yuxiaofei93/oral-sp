@@ -11,13 +11,13 @@ from rest_framework.views import APIView
 from modules.core.observability import current_request_id
 from modules.teaching.models import ClassGroup
 
-from .models import User, VerificationPurpose
+from .models import RoleCode, User, VerificationPurpose
 from .permissions import teacher_portal_users
 from .serializers import (
-    LoginSerializer,
     PasswordResetSerializer,
     RegisterSerializer,
     RegistrationClassSerializer,
+    StudentLoginSerializer,
     TeacherLoginSerializer,
     UserSerializer,
     VerificationCodeRequestSerializer,
@@ -144,17 +144,21 @@ class PasswordResetView(APIView):
 
 
 @method_decorator(csrf_protect, name="dispatch")
-class LoginView(APIView):
+class StudentLoginView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "auth"
 
     def post(self, request):
-        serializer = LoginSerializer(data=request.data)
+        serializer = StudentLoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = authenticate(request, **serializer.validated_data)
-        if user is None or not user.is_active:
+        if (
+            user is None
+            or not user.is_active
+            or not user.roles.filter(code=RoleCode.STUDENT).exists()
+        ):
             return Response(
                 {"detail": "邮箱或密码错误。"},
                 status=status.HTTP_400_BAD_REQUEST,

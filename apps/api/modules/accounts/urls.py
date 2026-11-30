@@ -2,7 +2,6 @@ from django.urls import path
 
 from .views import (
     CsrfTokenView,
-    LoginView,
     LogoutView,
     MeView,
     PasswordResetVerificationCodeView,
@@ -10,6 +9,7 @@ from .views import (
     RegisterView,
     RegistrationClassListView,
     RegistrationVerificationCodeView,
+    StudentLoginView,
     TeacherAccountListView,
     TeacherLoginView,
 )
@@ -35,7 +35,7 @@ urlpatterns = [
     ),
     path("teacher-accounts/", TeacherAccountListView.as_view(), name="auth-teacher-accounts"),
     path("teacher-login/", TeacherLoginView.as_view(), name="auth-teacher-login"),
-    path("login/", LoginView.as_view(), name="auth-login"),
+    path("student-login/", StudentLoginView.as_view(), name="auth-student-login"),
     path("logout/", LogoutView.as_view(), name="auth-logout"),
     path("me/", MeView.as_view(), name="auth-me"),
 ]

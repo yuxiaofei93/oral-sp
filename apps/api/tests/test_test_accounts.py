@@ -38,9 +38,17 @@ def test_test_accounts_can_log_in_with_correct_permissions_and_class_rosters():
         for index in range(1, count + 1):
             client = Client(enforce_csrf_checks=True)
             token = client.get(reverse("auth-csrf")).json()["csrf_token"]
+            email = f"{role}{index}@oral-sp.test"
+            if role == "teacher":
+                endpoint = "auth-teacher-login"
+                account_id = User.objects.get(email=email).pk
+                credentials = {"account_id": str(account_id), "password": password}
+            else:
+                endpoint = "auth-student-login"
+                credentials = {"email": email, "password": password}
             response = client.post(
-                reverse("auth-login"),
-                {"email": f"{role}{index}@oral-sp.test", "password": password},
+                reverse(endpoint),
+                credentials,
                 content_type="application/json",
                 HTTP_X_CSRFTOKEN=token,
             )

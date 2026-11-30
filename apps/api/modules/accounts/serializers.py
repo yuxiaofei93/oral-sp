@@ -98,7 +98,7 @@ class TeacherLoginSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True, trim_whitespace=False)
 
 
-class LoginSerializer(serializers.Serializer):
+class StudentLoginSerializer(serializers.Serializer):
     email = NormalizedEmailField(max_length=254)
     password = serializers.CharField(write_only=True, trim_whitespace=False)
 

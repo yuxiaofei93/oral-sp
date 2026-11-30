@@ -14,7 +14,7 @@ describe('AuthPanel', () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = String(input)
       if (url.endsWith('/csrf/')) return Promise.resolve(new Response('{"csrf_token":"test-csrf"}'))
-      if (url.endsWith('/login/')) {
+      if (url.endsWith('/student-login/')) {
         expect(JSON.parse(String(init?.body)).password).toBe('123456')
         return Promise.resolve(new Response('{"detail":"测试登录响应"}', { status: 401 }))
       }
@@ -28,7 +28,7 @@ describe('AuthPanel', () => {
     fireEvent.change(password, { target: { value: '123456' } })
     fireEvent.click(screen.getByRole('button', { name: '登录' }))
     await screen.findByText('测试登录响应')
-    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/login/'))).toBe(true)
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/student-login/'))).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: '忘记密码' }))
     expect(screen.getByLabelText('新密码')).toHaveAttribute('minlength', '8')
     expect(screen.getByLabelText('确认密码')).toHaveAttribute('minlength', '8')
