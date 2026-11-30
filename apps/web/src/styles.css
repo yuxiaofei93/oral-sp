@@ -713,7 +713,7 @@ h1 {
   color: #d6e3f0;
 }
 
-.consultation-panel .message {
+.consultation-conversation .message {
   position: relative;
   width: fit-content;
   min-width: 0;
@@ -721,7 +721,7 @@ h1 {
   margin-inline-start: 44px;
 }
 
-.consultation-panel .message--student {
+.consultation-conversation .message--student {
   margin-inline: 0 44px;
 }
 
@@ -804,7 +804,7 @@ h1 {
   white-space: pre-wrap;
 }
 
-.consultation-panel .message p {
+.consultation-conversation .message p {
   margin-top: 0;
   font-size: 15px;
   overflow-wrap: anywhere;

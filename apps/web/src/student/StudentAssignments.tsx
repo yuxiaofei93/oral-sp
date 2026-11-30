@@ -1,4 +1,4 @@
-import { Fragment, FormEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 
 import {
   ApiError,
@@ -17,6 +17,7 @@ import {
 } from '../api/client'
 import { navigate, PageNotFound, pageUrl, usePagePath, useNavigationSave } from '../navigation'
 import { PatientPortrait, hasPatientPortrait } from '../PatientPortrait'
+import { ConsultationConversation, ConversationTime, MessageAvatar, MessageTime } from '../ConsultationConversation'
 import { PhysicalExamDialog } from '../PhysicalExamDialog'
 
 const attemptNames = {
@@ -26,17 +27,6 @@ const attemptNames = {
   expired: '已超时',
 }
 const AUTO_SAVE_DELAY_MS = 500
-const MESSAGE_TIME_GAP_MS = 5 * 60 * 1000
-const conversationClock = new Intl.DateTimeFormat('zh-CN', {
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-})
-const messageDateTime = new Intl.DateTimeFormat('zh-CN', {
-  dateStyle: 'medium',
-  timeStyle: 'medium',
-  hourCycle: 'h23',
-})
 const assignmentDateTime = new Intl.DateTimeFormat('zh-CN', {
   dateStyle: 'medium',
   timeStyle: 'short',
@@ -72,36 +62,6 @@ function formatTime(seconds: number) {
 
 function requestId() {
   return `question_${globalThis.crypto.randomUUID().replaceAll('-', '')}`
-}
-
-function MessageTime({ timestamp }: { timestamp: string }) {
-  const date = new Date(timestamp)
-  if (Number.isNaN(date.getTime())) return <span>时间未记录</span>
-  const fullTime = messageDateTime.format(date)
-  return <time dateTime={timestamp}>{fullTime}</time>
-}
-
-function ConversationTime({ timestamp, previous }: { timestamp: string; previous?: string }) {
-  const date = new Date(timestamp)
-  if (Number.isNaN(date.getTime())) return null
-  const gap = date.getTime() - Date.parse(previous ?? '')
-  if (Number.isFinite(gap) && gap < MESSAGE_TIME_GAP_MS) return null
-  return <div className="conversation__time">{conversationClock.format(date)}</div>
-}
-
-function MessageAvatar({ role, patientName, portraitId }: {
-  role: 'patient' | 'student' | 'system'
-  patientName: string
-  portraitId?: string
-}) {
-  const label = role === 'patient' ? patientName : role === 'student' ? '我' : '体格检查'
-  return (
-    <span className="message__avatar" role="img" aria-label={label} title={label}>
-      {role === 'patient' && portraitId ? <PatientPortrait id={portraitId} /> : (
-        role === 'system' ? '检' : role === 'student' ? '我' : Array.from(patientName)[0]
-      )}
-    </span>
-  )
 }
 
 function fromApiCaseDraft(source?: Partial<StudentCaseDraft> | null): CaseDraft {
@@ -468,33 +428,12 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
             </div>
           </header>
 
-          <div className="conversation" role="log" aria-label="问诊记录" ref={conversationRef}>
-            <ConversationTime timestamp={session.started_at} />
-            <article className="message message--patient" tabIndex={0}>
-              <MessageAvatar role="patient" patientName={patientName} portraitId={portraitId} />
-              <p>{session.opening_statement}</p>
-              <footer className="message__meta">
-                <MessageTime timestamp={session.started_at} />
-              </footer>
-            </article>
-            {session.messages.map((message, index) => (
-              <Fragment key={message.id}>
-                <ConversationTime timestamp={message.created_at} previous={session.messages[index - 1]?.created_at ?? session.started_at} />
-                <article className={`message message--${message.role}`} tabIndex={0}>
-                  <MessageAvatar role={message.role} patientName={patientName} portraitId={portraitId} />
-                  <p>{message.content}</p>
-                  {message.kind === 'physical_exam_result' && availablePhysicalExam && (
-                    <button className="physical-exam-message-link" type="button" onClick={() => setPhysicalExamOpen(true)}>
-                      查看完整体格检查资料
-                    </button>
-                  )}
-                  <footer className="message__meta">
-                    <MessageTime timestamp={message.created_at} />
-                  </footer>
-                  {message.response_status === 'failed' && <small>回答生成失败，可安全重试</small>}
-                </article>
-              </Fragment>
-            ))}
+          <ConsultationConversation
+            session={session}
+            live
+            scrollRef={conversationRef}
+            onOpenPhysicalExam={availablePhysicalExam ? () => setPhysicalExamOpen(true) : undefined}
+          >
             {pendingQuestion && (
               <>
                 <ConversationTime timestamp={pendingQuestion.sentAt} previous={session.messages.at(-1)?.created_at ?? session.started_at} />
@@ -514,7 +453,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
                 )}
               </>
             )}
-          </div>
+          </ConsultationConversation>
 
           {session.status === 'active' && session.interview_status !== 'ended' ? (
             <form className="question-form" onSubmit={handleQuestion}>

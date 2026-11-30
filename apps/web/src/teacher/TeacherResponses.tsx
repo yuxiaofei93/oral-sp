@@ -13,6 +13,7 @@ import {
   saveTeacherReview,
   teacherAssignmentCsvUrl,
 } from '../api/client'
+import { ConsultationConversation } from '../ConsultationConversation'
 import { PhysicalExamDialog } from '../PhysicalExamDialog'
 
 const attemptNames = {
@@ -174,20 +175,11 @@ export function TeacherResponses({
 
         <section className="record-section">
           <h3>完整问诊记录</h3>
-          <div className="conversation">
-            <article className="message message--patient"><span>患者开场白</span><p>{record.opening_statement}</p></article>
-            {record.messages.map((message) => (
-              <article className={`message message--${message.role}`} key={message.id}>
-                <span>{message.role === 'student' ? '学生' : message.role === 'system' ? '系统 · 体格检查' : '患者'} · #{message.sequence}</span>
-                <p>{message.content}</p>
-                {message.kind === 'physical_exam_result' && record.physical_exam_result && (
-                  <button className="physical-exam-message-link" type="button" onClick={() => setPhysicalExamOpen(true)}>
-                    查看完整体格检查资料
-                  </button>
-                )}
-              </article>
-            ))}
-          </div>
+          <ConsultationConversation
+            session={record}
+            studentLabel="学生"
+            onOpenPhysicalExam={record.physical_exam_result ? () => setPhysicalExamOpen(true) : undefined}
+          />
         </section>
 
         <section className="record-section">
