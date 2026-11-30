@@ -23,13 +23,6 @@ const attemptNames = {
   expired: '已超时',
 }
 
-const decisionNames = {
-  achieved: '已完成',
-  partial: '部分完成',
-  missed: '未完成',
-  pending: '待评价',
-}
-
 function elapsed(seconds: number | null) {
   if (seconds === null) return '—'
   const minutes = Math.floor(seconds / 60)
@@ -212,28 +205,9 @@ export function TeacherResponses({
           </div>
         </section>
 
-        {record.assessment && (
-          <section className="record-section">
-            <h3>评分与证据</h3>
-            <p>{record.assessment.feedback_summary}</p>
-            <div className="score-evidence-list">
-              {record.assessment.scoring_items.map((item) => (
-                <article key={item.code}>
-                  <header><div><strong>{item.label}</strong><span>{decisionNames[item.effective_decision]}</span></div><b>{item.effective_score === null ? '—' : item.effective_score} / {item.max_score}</b></header>
-                  {item.teacher_score !== null && <small>评价基准 {item.automatic_score ?? '待评价'}；教师复核 {item.teacher_score}</small>}
-                  {item.adjustment_reason && <p>复核理由：{item.adjustment_reason}</p>}
-                  <p>{item.reason}</p>
-                  {item.evidence_excerpt && <pre>{item.evidence_excerpt}</pre>}
-                  {item.standard_answer && <small>标准答案：{item.standard_answer}</small>}
-                </article>
-              ))}
-            </div>
-          </section>
-        )}
-
         {record.assessment && record.status !== 'active' && (
           <section className="record-section teacher-review">
-            <h3>教师复核与评语</h3>
+            <h3 id="teacher-comment-heading">教师评语</h3>
             {record.latest_review && <p>当前为第 {record.latest_review.revision} 版复核，由 {record.latest_review.reviewer_name} 于 {new Date(record.latest_review.created_at).toLocaleString()} 保存。</p>}
             {assignment.feedback_released_at ? (
               <p className="review-frozen">反馈已发布，复核成绩和评语已经冻结。</p>
@@ -265,28 +239,13 @@ export function TeacherResponses({
                     </article>
                   ))}
                 </div>
-                <label>
-                  教师评语
-                  <textarea rows={4} value={teacherComment} onChange={(event) => setTeacherComment(event.target.value)} placeholder="反馈发布后学生可见" />
-                </label>
-                <button className="primary-button" type="submit" disabled={savingReview}>{savingReview ? '保存中…' : '保存复核版本'}</button>
+                <textarea aria-labelledby="teacher-comment-heading" rows={4} value={teacherComment} onChange={(event) => setTeacherComment(event.target.value)} placeholder="反馈发布后学生可见" />
+                <button className="button" type="submit" disabled={savingReview}>{savingReview ? '保存中…' : '保存复核版本'}</button>
               </form>
             )}
           </section>
         )}
 
-        <section className="record-section standard-reference">
-          <h3>病例标准答案</h3>
-          <h4>标准诊断</h4>
-          {record.standard_diagnoses.map((item) => <p key={`${item.type}-${item.name}`}>{item.name}：{item.supporting_evidence.join('、')}</p>)}
-          <h4>标准检查</h4>
-          {record.standard_tests.map((item) => <p key={item.code}>{item.name}：{item.result}（{item.interpretation}）</p>)}
-          {record.physical_exam_result && (
-            <button className="button button--secondary" type="button" onClick={() => setPhysicalExamOpen(true)}>
-              查看口腔体格检查资料
-            </button>
-          )}
-        </section>
         <PhysicalExamDialog
           result={record.physical_exam_result}
           open={physicalExamOpen}

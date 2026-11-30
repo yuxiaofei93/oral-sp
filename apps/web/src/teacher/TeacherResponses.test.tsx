@@ -32,7 +32,7 @@ describe('TeacherResponses', () => {
     vi.restoreAllMocks()
   })
 
-  it('shows traceable evidence and submits a teacher review', async () => {
+  it('shows the consultation record and submits a teacher review', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       const url = String(input)
       if (url.endsWith('/oral-sp/api/auth/csrf/')) {
@@ -182,15 +182,21 @@ describe('TeacherResponses', () => {
     fireEvent.click(screen.getByRole('button', { name: '查看答卷' }))
 
     await waitFor(() => expect(screen.getByRole('heading', { name: '学生甲的答卷' })).toBeInTheDocument())
-    expect(screen.getByText(/学生：疼了多久/)).toBeInTheDocument()
+    expect(screen.getByText('疼了多久？')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '病例记录' })).toBeInTheDocument()
     expect(screen.getByText('牙龈疼痛约三年。')).toBeInTheDocument()
     expect(screen.getByText('牙龈红肿，探诊出血。')).toBeInTheDocument()
-    expect(screen.getAllByText(/慢性牙周炎/).length).toBeGreaterThan(0)
+    expect(screen.getByText('慢性牙周炎。')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '评分与证据' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '病例标准答案' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '教师评语' })).toBeInTheDocument()
+    expect(screen.getAllByText('教师评语')).toHaveLength(1)
     fireEvent.change(screen.getByLabelText('复核分数'), { target: { value: '1' } })
     fireEvent.change(screen.getByLabelText('改分理由（改分时必填）'), { target: { value: '追问深度不足' } })
     fireEvent.change(screen.getByLabelText('教师评语'), { target: { value: '继续加强追问' } })
-    fireEvent.click(screen.getByRole('button', { name: '保存复核版本' }))
+    const saveButton = screen.getByRole('button', { name: '保存复核版本' })
+    expect(saveButton).toHaveClass('button')
+    fireEvent.click(saveButton)
 
     await waitFor(() => {
       const reviewCall = fetchMock.mock.calls.find(([input]) => String(input).endsWith('/session-1/reviews/'))

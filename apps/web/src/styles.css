@@ -1557,7 +1557,6 @@ h1 {
 }
 
 .feedback-items,
-.score-evidence-list,
 .submission-records {
   display: grid;
   gap: 10px;
@@ -1628,7 +1627,6 @@ h1 {
 }
 
 .feedback-items article,
-.score-evidence-list article,
 .submission-records article {
   display: grid;
   gap: 8px;
@@ -1638,16 +1636,14 @@ h1 {
   background: #fbfcfd;
 }
 
-.feedback-items article > div,
-.score-evidence-list article header {
+.feedback-items article > div {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
-.feedback-items small,
-.score-evidence-list small {
+.feedback-items small {
   color: var(--clinical-muted);
   white-space: pre-wrap;
 }
@@ -2224,8 +2220,7 @@ h1 {
   gap: 20px;
 }
 
-.record-section,
-.standard-reference {
+.record-section {
   display: grid;
   gap: 14px;
   padding: 20px;
@@ -2236,13 +2231,11 @@ h1 {
 
 .record-section h3,
 .record-section h4,
-.record-section > p,
-.standard-reference p {
+.record-section > p {
   margin: 0;
 }
 
-.submission-records pre,
-.score-evidence-list pre {
+.submission-records pre {
   margin: 0;
   overflow-x: auto;
   border-radius: 9px;
@@ -2253,18 +2246,7 @@ h1 {
   white-space: pre-wrap;
 }
 
-.score-evidence-list article header > div {
-  display: grid;
-  gap: 3px;
-}
-
-.score-evidence-list article header span {
-  color: var(--clinical-muted);
-  font-size: 12px;
-}
-
-.teacher-review form,
-.teacher-review form > label {
+.teacher-review form {
   display: grid;
   gap: 12px;
 }
@@ -2272,6 +2254,10 @@ h1 {
 .review-score-grid {
   display: grid;
   gap: 10px;
+}
+
+.review-score-grid:empty {
+  display: none;
 }
 
 .review-score-grid article {
@@ -3065,7 +3051,7 @@ h1 {
 }
 
 .teacher-content :is(.class-list, .exam-list) > article,
-.teacher-content :is(.compact-form, .roster-card, .assignment-form, .student-filters, .student-table-wrap, .editor-card, .record-section, .standard-reference) {
+.teacher-content :is(.compact-form, .roster-card, .assignment-form, .student-filters, .student-table-wrap, .editor-card, .record-section) {
   border-radius: 12px;
 }
 
