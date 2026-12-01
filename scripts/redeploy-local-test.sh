@@ -99,6 +99,11 @@ wait_for_http() {
 }
 
 "$python" apps/api/manage.py migrate --noinput
+if [ -n "${LOCAL_TEST_ADMIN_PASSWORD:-}" ]; then
+    "$python" apps/api/manage.py seed_test_accounts --with-admin
+else
+    "$python" apps/api/manage.py seed_test_accounts
+fi
 
 stop_service student 5173
 stop_service teacher 5174

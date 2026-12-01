@@ -109,9 +109,29 @@ make web-build
 
 开发测试阶段可使用手动初始化的固定教师、学生账号，账号清单及命令见 [固定测试账号](docs/test-accounts.md)。
 
-运行 `./scripts/local-test-info.sh` 可查看本地入口和测试账号。脚本读取本地 `.env` 中的 `LOCAL_TEST_ADMIN_PASSWORD` 来显示测试管理员密码。
+运行 `./scripts/redeploy-local-test.sh` 会在数据库迁移后初始化测试教师、学生和班级。若在本地 `.env` 中配置了 `LOCAL_TEST_ADMIN_PASSWORD`，也会初始化测试管理员。重复部署会保留已有账号的密码和停用状态。运行 `./scripts/local-test-info.sh` 可查看本地入口和账号。
 
 安装依赖后，运行 `./scripts/redeploy-local-test.sh` 可应用数据库迁移，重启脚本管理的 API 和两个前端，并在就绪后打印登录信息。脚本复用数据库和现有账号，日志位于 `var/local-test/`。如果这些端口已由手动启动的服务占用，首次运行前请先停止那些服务。可在本地 `.env` 中通过 `LOCAL_TEST_PYTHON` 和 `LOCAL_TEST_NODE` 指定运行时。
+
+### 病例导入与导出
+
+用项目的 Django 管理命令把病例从旧库迁移到新库。导出包包含病例、草稿和已发布版本、
+患者资料、体检、检查、诊断与评分规则，以及体检附件。包中可能包含敏感资料，请保存在受控目录。
+
+先在原数据库和原附件目录的配置下导出。省略 `--code` 会导出全部病例，重复指定可导出多个病例。
+
+```sh
+.venv/bin/python apps/api/manage.py export_cases /path/to/cases.json --code CASE-000001
+```
+
+将数据库配置指向新库，执行 `migrate` 并创建目标账号后导入。导入会把病例、版本和附件的
+创建者关联到指定账号。遇到重复编号或记录冲突，整批导入会撤销。
+
+```sh
+.venv/bin/python apps/api/manage.py import_cases /path/to/cases.json --owner teacher1@oral-sp.test
+```
+
+账号、班级、训练记录和系统级患者模板需要单独处理。确认新库中的病例和附件可用后，再处理旧库。
 
 ## 最小教学流程
 

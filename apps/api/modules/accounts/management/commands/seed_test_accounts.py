@@ -1,3 +1,5 @@
+import os
+
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
@@ -23,6 +25,11 @@ class Command(BaseCommand):
     help = "手动创建固定教师、学生测试账号及测试班级；重复执行保留已有密码和停用状态。"
 
     def add_arguments(self, parser):
+        parser.add_argument(
+            "--with-admin",
+            action="store_true",
+            help="同时处理测试管理员，初始密码读取 LOCAL_TEST_ADMIN_PASSWORD。",
+        )
         actions = parser.add_mutually_exclusive_group()
         actions.add_argument(
             "--reset-passwords",
@@ -41,7 +48,12 @@ class Command(BaseCommand):
         accounts = {}
         created_count = 0
         changed_count = 0
-        for email, display_name, role_code in account_specs():
+        specs = list(account_specs())
+        passwords = {RoleCode.TEACHER: TEACHER_PASSWORD, RoleCode.STUDENT: STUDENT_PASSWORD}
+        if options["with_admin"]:
+            specs.append(("admin1@oral-sp.test", "测试管理员1", RoleCode.ADMINISTRATOR))
+            passwords[RoleCode.ADMINISTRATOR] = os.getenv("LOCAL_TEST_ADMIN_PASSWORD")
+        for email, display_name, role_code in specs:
             user = user_model.objects.filter(email=email).first()
             if user is not None:
                 # Reserved addresses must never be used to elevate or reset another role.
@@ -55,7 +67,9 @@ class Command(BaseCommand):
                     changed_count += 1
                 continue
 
-            password = TEACHER_PASSWORD if role_code == RoleCode.TEACHER else STUDENT_PASSWORD
+            password = passwords[role_code]
+            if (user is None or options["reset_passwords"]) and not password:
+                raise CommandError("请设置 LOCAL_TEST_ADMIN_PASSWORD。")
             if user is None:
                 user = user_model.objects.create_user(
                     email=email,
@@ -100,9 +114,9 @@ class Command(BaseCommand):
                 f"测试账号初始化完成：新建 {created_count} 个，重置密码 {changed_count} 个。"
             )
         )
-        for email, _, role_code in account_specs():
+        for email, _, role_code in specs:
             state = "正常" if accounts[email].is_active else "已停用"
             self.stdout.write(f"{role_code.label}\t{email}\t{state}")
         self.stdout.write("教师初始密码：" + TEACHER_PASSWORD)
         self.stdout.write("学生初始密码：" + STUDENT_PASSWORD)
-        self.stdout.write("已有账号的密码和停用状态默认保留；测试账号不具备管理员权限。")
+        self.stdout.write("已有账号的密码和停用状态默认保留。")
