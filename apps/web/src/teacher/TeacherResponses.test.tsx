@@ -162,7 +162,8 @@ describe('TeacherResponses', () => {
     expect(screen.getByRole('columnheader', { name: '学员邮箱' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '← 返回问诊任务' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: '班级统计' })).not.toBeInTheDocument()
-    expect(screen.getByText('8 / 8')).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: '提交时间' })).toBeInTheDocument()
+    expect(screen.getByRole('time')).toHaveAttribute('datetime', '2026-08-04T00:10:00Z')
     expect(screen.queryByRole('link', { name: '导出 CSV' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '查看练习记录' }))
 

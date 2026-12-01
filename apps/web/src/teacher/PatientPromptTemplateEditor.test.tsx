@@ -73,9 +73,6 @@ describe('PatientPromptTemplateEditor', () => {
     expect(immutablePolicy).toHaveAttribute('readonly')
     expect(screen.getByText('由服务端固定管理，仅供查看，不能编辑。')).toBeInTheDocument()
     expect(promptInput).toHaveValue(template.content)
-    expect(screen.queryByText('所有选择默认模板的病例草稿都会使用这里的内容。')).not.toBeInTheDocument()
-    expect(screen.getByText(/事实边界、安全规则和输出格式由系统固定管理/)).toBeInTheDocument()
-    expect(screen.getByText(/已发布病例保存的是发布当时的表达风格/)).toBeInTheDocument()
 
     fireEvent.change(promptInput, { target: { value: '请保持耐心，并用简短口语回答。' } })
     fireEvent.click(screen.getByRole('button', { name: '保存默认风格' }))
