@@ -10,9 +10,17 @@
   --clinical-tint: #e2edf8;
   --clinical-focus: #2a6899;
   --clinical-radius: 6px;
-  font-family:
-    Inter, "Noto Sans SC", "Microsoft YaHei", system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", sans-serif;
+  --text-caption: 0.75rem;
+  --text-compact: 0.8125rem;
+  --text-ui: 0.875rem;
+  --text-body: 1rem;
+  --text-section: 1.125rem;
+  --text-dialog: 1.375rem;
+  --text-page: clamp(1.5rem, 1.25rem + 0.5vw, 1.75rem);
+  --weight-regular: 400;
+  --weight-medium: 600;
+  --weight-bold: 700;
+  font-family: system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   color: var(--clinical-ink);
   background: var(--clinical-background);
   font-synthesis: none;
@@ -42,6 +50,7 @@ body {
 
 button,
 input,
+select,
 textarea {
   font: inherit;
 }
@@ -65,7 +74,6 @@ textarea {
 
 .portal-header h1 {
   max-width: none;
-  font-size: 20px;
   letter-spacing: 0;
   color: var(--clinical-brand);
 }
@@ -73,8 +81,8 @@ textarea {
 .eyebrow {
   margin: 0 0 16px;
   color: #154477;
-  font-size: 12px;
-  font-weight: 750;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-bold);
   letter-spacing: 0.16em;
 }
 
@@ -122,7 +130,7 @@ h1 {
 
 .auth-card h2 {
   margin: 10px 0 8px;
-  font-size: 25px;
+  font-size: 24px;
 }
 
 .auth-card__hint {
@@ -143,7 +151,7 @@ h1 {
   gap: 6px 12px;
   margin: 2px 0 0;
   color: var(--clinical-muted);
-  font-size: 14px;
+  font-size: var(--text-ui);
   text-align: center;
 }
 
@@ -152,7 +160,7 @@ h1 {
   padding: 0;
   color: var(--clinical-action);
   background: transparent;
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   cursor: pointer;
 }
 
@@ -164,8 +172,8 @@ h1 {
   display: grid;
   gap: 7px;
   color: #304050;
-  font-size: 14px;
-  font-weight: 650;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-medium);
 }
 
 .auth-card input,
@@ -270,7 +278,7 @@ h1 {
 .confirmation-dialog h2 {
   margin: 0 0 20px;
   color: var(--clinical-brand);
-  font-size: 22px;
+  font-size: var(--text-dialog);
 }
 
 .confirmation-dialog p {
@@ -284,12 +292,12 @@ h1 {
   overflow-wrap: anywhere;
   margin: 8px 0 14px;
   color: var(--clinical-ink);
-  font-size: 17px;
+  font-size: var(--text-body);
 }
 
 .confirmation-dialog .confirmation-dialog__hint {
   color: #6e7a86;
-  font-size: 14px;
+  font-size: var(--text-ui);
 }
 
 .class-create-dialog form,
@@ -300,8 +308,8 @@ h1 {
 
 .class-create-dialog label {
   color: #304050;
-  font-size: 14px;
-  font-weight: 650;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-medium);
 }
 
 .class-create-dialog :is(input, select) {
@@ -334,7 +342,8 @@ h1 {
   padding: 0 16px;
   color: var(--clinical-surface);
   background: var(--clinical-action);
-  font-weight: 700;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-bold);
   cursor: pointer;
 }
 
@@ -373,7 +382,7 @@ h1 {
 .form-error {
   margin: 0;
   color: #a64034;
-  font-size: 14px;
+  font-size: var(--text-ui);
 }
 
 .form-success {
@@ -382,7 +391,7 @@ h1 {
   border-radius: 11px;
   color: #126047;
   background: #daf4e8;
-  font-size: 14px;
+  font-size: var(--text-ui);
 }
 
 .teacher-workspace,
@@ -410,7 +419,9 @@ h1 {
 .workspace-header h2,
 .case-editor__header h2 {
   margin: 0;
-  font-size: clamp(26px, 4vw, 38px);
+  font-size: var(--text-page);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .workspace-header p:not(.eyebrow) {
@@ -421,7 +432,7 @@ h1 {
 .workbench-header p,
 .message span {
   color: var(--clinical-muted);
-  font-size: 13px;
+  font-size: var(--text-compact);
 }
 
 .student-workbench {
@@ -491,8 +502,8 @@ h1 {
   gap: 8px;
   margin-bottom: 4px;
   color: #5e6c7a;
-  font-size: 12px;
-  font-weight: 650;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
 }
 
 .workbench-kicker i {
@@ -505,7 +516,7 @@ h1 {
 .workbench-header h2 {
   overflow: hidden;
   margin: 0;
-  font-size: clamp(22px, 3vw, 30px);
+  font-size: var(--text-page);
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -534,8 +545,8 @@ h1 {
 }
 
 .exam-timer small {
-  font-size: 12px;
-  font-weight: 650;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
 }
 
 .exam-timer strong {
@@ -631,7 +642,7 @@ h1 {
 
 .consultation-panel__header h3 {
   color: #152b43;
-  font-size: 16px;
+  font-size: var(--text-section);
 }
 
 .patient-avatar {
@@ -681,7 +692,7 @@ h1 {
   justify-self: center;
   padding-block: 2px;
   color: var(--clinical-muted);
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-variant-numeric: tabular-nums;
 }
 
@@ -731,8 +742,8 @@ h1 {
   border-radius: 50%;
   color: var(--clinical-action);
   background: #e4ecf4;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-bold);
 }
 
 .message--student .message__avatar {
@@ -752,7 +763,7 @@ h1 {
   border-radius: 5px;
   color: var(--clinical-ink);
   background: var(--clinical-surface);
-  font-size: 12px;
+  font-size: var(--text-caption);
   opacity: 0;
   pointer-events: none;
 }
@@ -785,8 +796,8 @@ h1 {
   color: #133e6b;
   background: transparent;
   font: inherit;
-  font-size: 13px;
-  font-weight: 750;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-bold);
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -794,14 +805,14 @@ h1 {
 
 .message p {
   margin: 5px 0 0;
-  font-size: 14px;
+  font-size: var(--text-ui);
   line-height: 1.65;
   white-space: pre-wrap;
 }
 
 .consultation-conversation .message p {
   margin-top: 0;
-  font-size: 15px;
+  font-size: var(--text-body);
   overflow-wrap: anywhere;
 }
 
@@ -839,7 +850,7 @@ h1 {
 
 .patient-thinking small {
   margin-left: 5px;
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 
 .physical-exam-media {
@@ -868,7 +879,7 @@ h1 {
 }
 
 .case-editor .patient-follow-up-config :is(ol, ol + p) {
-  font-size: 16px;
+  font-size: var(--text-body);
   line-height: 1.6;
 }
 
@@ -932,7 +943,7 @@ h1 {
 .physical-exam-media__images span {
   overflow: hidden;
   color: var(--clinical-muted);
-  font-size: 12px;
+  font-size: var(--text-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -995,13 +1006,13 @@ h1 {
 
 .physical-exam-dialog > header span {
   color: var(--clinical-focus);
-  font-size: 12px;
-  font-weight: 750;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-bold);
 }
 
 .physical-exam-dialog > header h2 {
   margin: 3px 0 0;
-  font-size: 21px;
+  font-size: var(--text-dialog);
 }
 
 .physical-exam-dialog > header button {
@@ -1141,7 +1152,7 @@ h1 {
   border-radius: 11px;
   padding: 0 14px;
   color: var(--clinical-ink);
-  font-size: 16px;
+  font-size: var(--text-body);
   background: #f9fafb;
   outline: none;
 }
@@ -1155,7 +1166,7 @@ h1 {
 .question-form > small {
   padding-left: 2px;
   color: var(--clinical-muted);
-  font-size: 13px;
+  font-size: var(--text-compact);
 }
 
 .question-form__submit {
@@ -1164,7 +1175,7 @@ h1 {
   gap: 7px;
   min-width: 92px;
   justify-content: center;
-  font-size: 15px;
+  font-size: var(--text-ui);
 }
 
 .question-form__submit:disabled:not([aria-busy="true"]) {
@@ -1196,8 +1207,8 @@ h1 {
   padding: 11px 14px;
   border-bottom: 1px solid #e0e5eb;
   color: var(--clinical-muted);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-bold);
   letter-spacing: 0.04em;
 }
 
@@ -1206,7 +1217,7 @@ h1 {
   border-radius: 999px;
   color: var(--clinical-action);
   background: #e7edf4;
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 
 .case-save-status {
@@ -1256,7 +1267,7 @@ h1 {
   border-radius: 10px;
   color: #983c32;
   background: #fff2f0;
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1.55;
 }
 
@@ -1282,7 +1293,7 @@ h1 {
   align-items: center;
   gap: 6px;
   color: #253649;
-  font-size: 13px;
+  font-size: var(--text-ui);
 }
 
 .case-record-section h3 > span {
@@ -1293,16 +1304,16 @@ h1 {
   border-radius: 6px;
   color: var(--clinical-action);
   background: #e4ecf4;
-  font-size: 10px;
-  font-weight: 800;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-bold);
 }
 
 .case-record-section h3 > i {
   margin-left: auto;
   color: #788490;
-  font-size: 10px;
+  font-size: var(--text-caption);
   font-style: normal;
-  font-weight: 650;
+  font-weight: var(--weight-medium);
 }
 
 .case-record-section textarea {
@@ -1315,7 +1326,7 @@ h1 {
   color: var(--clinical-ink);
   background: var(--clinical-surface);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-body);
   line-height: 1.45;
   outline: none;
 }
@@ -1353,16 +1364,16 @@ h1 {
 
 .case-record-section--identity dt {
   color: #788490;
-  font-size: 10px;
-  font-weight: 650;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
 }
 
 .case-record-section--identity dd {
   overflow: hidden;
   margin: 2px 0 0;
   color: #253649;
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-bold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1373,7 +1384,7 @@ h1 {
   border-radius: 8px;
   color: #334456;
   background: #ecf1f7;
-  font-size: 13px;
+  font-size: var(--text-body);
   line-height: 1.5;
   white-space: pre-wrap;
 }
@@ -1391,7 +1402,7 @@ h1 {
   border-radius: 8px;
   color: #64707d;
   background: #f3f5f7;
-  font-size: 11px;
+  font-size: var(--text-caption);
   line-height: 1.45;
 }
 
@@ -1429,14 +1440,14 @@ h1 {
 
 .case-submit-dialog > span {
   color: var(--clinical-focus);
-  font-size: 12px;
-  font-weight: 750;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-bold);
 }
 
 .case-submit-dialog h2 {
   margin: 5px 0 0;
   color: #152b43;
-  font-size: 21px;
+  font-size: var(--text-dialog);
 }
 
 .case-submit-dialog p {
@@ -1526,13 +1537,13 @@ h1 {
 
 .case-record-review h4 {
   color: #253649;
-  font-size: 13px;
+  font-size: var(--text-compact);
 }
 
 .case-record-review p {
   margin-top: 9px;
   color: #334456;
-  font-size: 13px;
+  font-size: var(--text-compact);
   line-height: 1.7;
   white-space: pre-wrap;
 }
@@ -1560,14 +1571,14 @@ h1 {
 
 .case-record-review__identity dt {
   color: #788490;
-  font-size: 10px;
+  font-size: var(--text-caption);
 }
 
 .case-record-review__identity dd {
   margin: 3px 0 0;
   color: #253649;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-bold);
 }
 
 .feedback-items article {
@@ -1604,8 +1615,8 @@ h1 {
   display: grid;
   gap: 7px;
   color: #304050;
-  font-size: 14px;
-  font-weight: 650;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-medium);
 }
 
 .assignment-form input,
@@ -1653,7 +1664,7 @@ h1 {
 
 .assignment-form legend {
   padding: 0;
-  font-weight: 700;
+  font-weight: var(--weight-bold);
 }
 
 .assignment-form__footer {
@@ -1755,8 +1766,8 @@ h1 {
   border-radius: 999px;
   color: #126047;
   background: #daf4e8;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-bold);
 }
 
 .class-list header .class-status--inactive {
@@ -1769,7 +1780,7 @@ h1 {
 .exam-list__header span,
 .exam-list p {
   color: var(--clinical-muted);
-  font-size: 13px;
+  font-size: var(--text-compact);
 }
 
 .text-button--danger {
@@ -1792,8 +1803,8 @@ h1 {
   display: grid;
   gap: 7px;
   color: #304050;
-  font-size: 14px;
-  font-weight: 650;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-medium);
 }
 
 .student-filters input,
@@ -1849,13 +1860,13 @@ h1 {
 .student-table th {
   color: var(--clinical-muted);
   background: #f2f5f8;
-  font-size: 12px;
+  font-size: var(--text-caption);
   white-space: nowrap;
 }
 
 .student-table td {
   color: var(--clinical-muted);
-  font-size: 14px;
+  font-size: var(--text-ui);
 }
 
 .student-table td:first-child {
@@ -1877,8 +1888,8 @@ h1 {
   border-radius: 999px;
   color: #126047;
   background: #daf4e8;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-bold);
   white-space: nowrap;
 }
 
@@ -1906,12 +1917,12 @@ h1 {
 
 .student-detail > header span {
   color: var(--clinical-muted);
-  font-size: 13px;
+  font-size: var(--text-compact);
 }
 
 .student-detail h3 {
   margin: 4px 0 0;
-  font-size: 24px;
+  font-size: var(--text-section);
 }
 
 .student-detail__facts {
@@ -1931,7 +1942,7 @@ h1 {
 .student-detail__facts dt {
   margin-bottom: 6px;
   color: var(--clinical-muted);
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 
 .student-detail__facts dd {
@@ -1974,7 +1985,7 @@ h1 {
 
 .exam-list__header h3 {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--text-section);
   line-height: 1.4;
 }
 
@@ -1983,7 +1994,7 @@ h1 {
   border-radius: 999px;
   background: #daf4e8;
   color: #126047 !important;
-  font-weight: 650;
+  font-weight: var(--weight-medium);
   white-space: nowrap;
 }
 
@@ -2006,13 +2017,13 @@ h1 {
   align-items: baseline;
   gap: 6px 12px;
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-ui);
 }
 
 .exam-list__progress h4 span {
   color: var(--clinical-muted);
-  font-size: 12px;
-  font-weight: 400;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-regular);
 }
 
 .assignment-progress--submitted { --progress-color: #268568; }
@@ -2038,7 +2049,7 @@ h1 {
   flex-wrap: wrap;
   gap: 6px 20px;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-compact);
 }
 
 .assignment-progress-legend div {
@@ -2062,7 +2073,7 @@ h1 {
 
 .assignment-progress-legend dd {
   margin: 0;
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2072,7 +2083,7 @@ h1 {
 }
 
 .exam-list__footer time {
-  font-size: 13px;
+  font-size: var(--text-compact);
 }
 
 .exam-list__dates {
@@ -2088,7 +2099,7 @@ h1 {
 
 .exam-list__actions .button {
   min-height: 36px;
-  font-size: 13px;
+  font-size: var(--text-compact);
 }
 
 .response-record {
@@ -2185,11 +2196,15 @@ h1 {
 .response-table th {
   color: var(--clinical-muted);
   background: #f2f5f8;
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 
 .response-table tbody tr:last-child td {
   border-bottom: 0;
+}
+
+.response-table td {
+  font-size: var(--text-ui);
 }
 
 .response-table td:nth-child(-n + 2) {
@@ -2210,14 +2225,14 @@ h1 {
   display: grid;
   gap: 7px;
   color: #304050;
-  font-size: 14px;
-  font-weight: 650;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-medium);
 }
 
 .form-grid label small {
   color: var(--clinical-muted);
-  font-size: 12px;
-  font-weight: 400;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-regular);
   line-height: 1.5;
 }
 
@@ -2279,8 +2294,8 @@ h1 {
   margin-bottom: 7px;
   padding: 0;
   color: #304050;
-  font-size: 14px;
-  font-weight: 650;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-medium);
 }
 
 .patient-portrait-picker__options {
@@ -2333,13 +2348,13 @@ h1 {
 
 .prompt-template-actions span {
   color: var(--clinical-muted);
-  font-size: 13px;
+  font-size: var(--text-compact);
 }
 
 .save-state,
 .section-help {
   color: var(--clinical-muted);
-  font-size: 13px;
+  font-size: var(--text-compact);
 }
 
 .empty-state {
@@ -2368,14 +2383,10 @@ h1 {
   padding-bottom: 112px;
 }
 
-.case-editor :is(button, .button) {
-  font-size: 15px;
-}
-
 .case-editor :is(input:not([type="checkbox"], [type="file"]), textarea, select) {
   font-family: inherit;
-  font-size: 16px;
-  font-weight: 400;
+  font-size: var(--text-body);
+  font-weight: var(--weight-regular);
 }
 
 .case-editor__floating-save {
@@ -2424,14 +2435,14 @@ h1 {
 .editor-steps p {
   margin: 2px 8px 7px;
   color: #304050;
-  font-size: 13px;
-  font-weight: 750;
+  font-size: var(--text-compact);
+  font-weight: var(--weight-bold);
 }
 
 .editor-steps a {
   display: flex;
   align-items: center;
-  font-size: 15px;
+  font-size: var(--text-ui);
   gap: 10px;
   border: 1px solid transparent;
   border-radius: 11px;
@@ -2458,8 +2469,8 @@ h1 {
   height: 24px;
   border-radius: 50%;
   background: #d5dce3;
-  font-size: 12px;
-  font-weight: 750;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-bold);
 }
 
 .editor-content {
@@ -2481,6 +2492,10 @@ h1 {
 .editor-card:target {
   border-color: #7e9cbc;
   box-shadow: 0 0 0 3px rgb(23 74 128 / 9%);
+}
+
+.editor-card h3 {
+  font-size: var(--text-section);
 }
 
 .editor-card h3,
@@ -2524,7 +2539,7 @@ h1 {
 
 .auth-card--account h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-ui);
 }
 
 .auth-card--account .form-error {
@@ -2535,7 +2550,7 @@ h1 {
 .workspace-header .button,
 .workspace-table .button {
   min-height: 36px;
-  font-size: 13px;
+  font-size: var(--text-compact);
   white-space: nowrap;
 }
 
@@ -2573,8 +2588,8 @@ h1 {
   border-radius: var(--clinical-radius);
   padding: 8px 10px;
   color: var(--clinical-muted);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-medium);
   text-decoration: none;
 }
 
@@ -2608,11 +2623,6 @@ h1 {
   background: transparent;
 }
 
-.workspace-header h2,
-.case-editor__header h2 {
-  font-size: 22px;
-}
-
 .workspace-table-wrap {
   overflow-x: auto;
   border: 1px solid var(--clinical-border);
@@ -2623,7 +2633,7 @@ h1 {
 .workspace-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: var(--text-ui);
 }
 
 .workspace-table th,
@@ -2645,7 +2655,7 @@ h1 {
 .workspace-table tbody th {
   width: 100%;
   min-width: 124px;
-  font-weight: 650;
+  font-weight: var(--weight-medium);
   overflow-wrap: anywhere;
 }
 
@@ -2658,7 +2668,7 @@ h1 {
   display: block;
   margin-top: 2px;
   color: var(--clinical-muted);
-  font-weight: 400;
+  font-weight: var(--weight-regular);
 }
 
 .student-assignment-table tbody th {
@@ -2671,7 +2681,7 @@ h1 {
   padding: 3px 7px;
   color: var(--clinical-muted);
   background: var(--clinical-background);
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 
 .workspace-status--active {
@@ -2696,25 +2706,6 @@ h1 {
 .consultation-panel,
 .clinical-panel { border-radius: var(--clinical-radius); box-shadow: none; }
 
-@media (max-width: 800px) {
-  .shell { width: calc(100% - 24px); }
-  .teacher-area { grid-template-columns: 104px minmax(0, 1fr); }
-  .teacher-workspace, .student-workspace, .case-editor { padding: 14px 12px; }
-  .assignment-form, .case-editor__layout, .workbench-layout { grid-template-columns: minmax(0, 1fr); }
-  .student-filters, .student-detail__facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .editor-steps { position: static; }
-}
-
-@media (max-width: 520px) {
-  .portal-header,
-  .auth-card.auth-card--account { padding-inline: 12px; }
-  .teacher-area { grid-template-columns: 86px minmax(0, 1fr); }
-  .teacher-tabs { padding-inline: 4px; }
-  .teacher-tabs a { padding-inline: 6px; }
-  .workspace-header { flex-wrap: wrap; gap: 8px; }
-  .workspace-table td, .workspace-table th { padding-inline: 8px; }
-}
-
 /* Portal masthead and compact teaching workspace */
 .shell {
   width: min(1120px, calc(100% - 40px));
@@ -2734,7 +2725,7 @@ h1 {
 
 .portal-header h1 {
   color: inherit;
-  font-size: 16px;
+  font-size: var(--text-body);
   line-height: 1.35;
 }
 
@@ -2756,15 +2747,13 @@ h1 {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
-@media (min-width: 801px) {
-  .shell:has(.authenticated-area) {
-    width: calc(100% - 2 * clamp(20px, 2vw, 40px));
-  }
+.shell:has(.authenticated-area) {
+  width: calc(100% - 2 * clamp(20px, 2vw, 40px));
+}
 
-  .shell:has(.teacher-area) {
-    width: min(90rem, calc(100% - 2 * clamp(20px, 2vw, 40px)));
-    grid-template-rows: auto 1fr;
-  }
+.shell:has(.teacher-area) {
+  width: min(90rem, calc(100% - 2 * clamp(20px, 2vw, 40px)));
+  grid-template-rows: auto 1fr;
 }
 
 .shell:has(.authenticated-area) .portal-header {
@@ -2823,12 +2812,12 @@ h1 {
   align-items: center;
   gap: 7px;
   padding: 7px 9px;
-  font-size: 13px;
+  font-size: var(--text-compact);
 }
 
 .teacher-tabs a.is-active {
   box-shadow: none;
-  font-weight: 700;
+  font-weight: var(--weight-bold);
 }
 
 .teacher-tabs svg {
@@ -2855,11 +2844,6 @@ h1 {
   border-bottom: 1px solid var(--clinical-border);
 }
 
-.teacher-content :is(.workspace-header, .case-editor__header) h2 {
-  font-size: clamp(22px, 2vw, 28px);
-  overflow-wrap: anywhere;
-}
-
 .teacher-content :is(.class-list, .exam-list) > article,
 .teacher-content :is(.assignment-form, .student-filters, .student-table-wrap, .editor-card, .record-section) {
   border-radius: 12px;
@@ -2876,48 +2860,13 @@ h1 {
 .workspace-table thead th {
   padding-block: 9px;
   color: var(--clinical-muted);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
 }
 
 .workspace-table .workspace-table-empty {
   padding: 16px 12px;
   color: var(--clinical-muted);
-  font-size: 13px;
+  font-size: var(--text-compact);
   white-space: normal;
-}
-
-@media (max-width: 760px) {
-  .shell { width: calc(100% - 24px); }
-  .teacher-area { grid-template-columns: 110px minmax(0, 1fr); }
-}
-
-@media (max-width: 560px) {
-  .portal-header { padding-inline: 9px; }
-  .portal-header h1 { font-size: 14px; overflow-wrap: anywhere; }
-  .auth-card.auth-card--account { max-width: 158px; padding-right: 8px; gap: 5px; }
-  .auth-card--account h2 { font-size: 11px; }
-  .auth-card--account .button { font-size: 11px; padding-inline: 5px; }
-  .teacher-area { grid-template-columns: minmax(0, 1fr); }
-  .teacher-tabs {
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    padding: 6px;
-    border-right: 0;
-    border-bottom: 1px solid var(--clinical-border);
-  }
-  .teacher-tabs a {
-    min-height: 44px;
-    flex-direction: column;
-    justify-content: center;
-    padding: 4px 2px;
-    gap: 4px;
-    font-size: 12px;
-    text-align: center;
-  }
-  .teacher-tabs svg { flex-basis: 14px; width: 14px; height: 14px; }
-  .teacher-content > :is(.teacher-workspace, .case-editor) { padding: 16px 12px; }
-  .class-list__header, .class-list__identity { flex-wrap: wrap; }
-  .student-filters { grid-template-columns: minmax(0, 1fr); padding: 14px; }
-  .exam-list > article { padding: 14px; }
 }
