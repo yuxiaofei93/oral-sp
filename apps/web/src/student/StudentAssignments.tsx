@@ -11,7 +11,6 @@ import {
   getSessionFeedback,
   getStudentSession,
   listStudentAssignments,
-  confirmInterviewEnd,
   saveStudentCaseDraft,
   startStudentSession,
 } from '../api/client'
@@ -127,8 +126,6 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
   const [physicalExamOpen, setPhysicalExamOpen] = useState(false)
   const [questionBusy, setQuestionBusy] = useState(false)
   const [completionBusy, setCompletionBusy] = useState(false)
-  const [endDialogOpen, setEndDialogOpen] = useState(false)
-  const [endRequestBusy, setEndRequestBusy] = useState(false)
   const [feedbackBusy, setFeedbackBusy] = useState(false)
   const [error, setError] = useState('')
   const conversationRef = useRef<HTMLDivElement>(null)
@@ -246,7 +243,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
   }
 
   function updateCaseDraft(field: keyof CaseDraft, value: string) {
-    if (session.status !== 'active') return
+    if (session.status !== 'active' || completionBusy) return
     const updated = { ...draftRef.current, [field]: value }
     const nextRevision = localRevisionRef.current + 1
     draftRef.current = updated
@@ -265,7 +262,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
   async function handleQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const content = question.trim()
-    if (!content || questionBusy || endRequestBusy) return
+    if (!content || questionBusy || completionBusy) return
     const outgoing =
       pendingQuestion?.content === content
         ? pendingQuestion
@@ -297,14 +294,16 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
   }
 
   async function finalizeSession() {
-    clearAutoSaveTimer()
-    if (!(await persistLatestDraft())) return
+    if (completionBusy || questionBusy) return
     setCompletionBusy(true)
     setError('')
     try {
+      clearAutoSaveTimer()
+      if (!(await persistLatestDraft())) return
       const result = await completeStudentSession(session.id, {
         expected_revision: serverRevisionRef.current,
         case_record: toApiCaseDraft(draftRef.current),
+        confirm_interview_end: session.interview_status !== 'ended',
       })
       serverRevisionRef.current = result.session.case_draft_revision
       setSession(result.session)
@@ -319,36 +318,10 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
 
   function handleCaseSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (session.status !== 'active' || session.interview_status !== 'ended') return
-    const missing = editableFieldNames
+    if (session.status !== 'active' || completionBusy || questionBusy) return
+    setBlankFields(editableFieldNames
       .filter(([field]) => !draftRef.current[field].trim())
-      .map(([, label]) => label)
-    if (missing.length > 0) {
-      setBlankFields(missing)
-      return
-    }
-    void finalizeSession()
-  }
-
-  async function handleConfirmInterviewEnd() {
-    setEndDialogOpen(false)
-    setEndRequestBusy(true)
-    setError('')
-    try {
-      await confirmInterviewEnd(session.id)
-      const refreshed = await refreshSession()
-      if (refreshed.interview_status !== 'ended') {
-        setError('问诊尚未结束，请刷新页面后重试。')
-      }
-    } catch (requestError: unknown) {
-      setError(
-        requestError instanceof ApiError
-          ? requestError.message
-          : '暂时无法结束问诊，请稍后重试。',
-      )
-    } finally {
-      setEndRequestBusy(false)
-    }
+      .map(([, label]) => label))
   }
 
   async function loadFeedback() {
@@ -366,7 +339,8 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
   const patientName = session.patient_name || '标准化患者'
   const portraitId = hasPatientPortrait(session.patient_avatar_asset_id) ? session.patient_avatar_asset_id : undefined
   const availablePhysicalExam = session.physical_exam_result ?? feedback?.physical_exam_result ?? null
-  const caseEditable = session.status === 'active'
+  const caseEditable = session.status === 'active' && !completionBusy
+  const interviewEnded = session.interview_status === 'ended'
   const specialtyExamText = session.case_record?.specialty_exam || availablePhysicalExam?.findings_text || ''
   const awaitingPatientFollowUp = session.messages[session.messages.length - 1]?.kind
     === 'patient_follow_up_question'
@@ -480,7 +454,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
                   id="patient-question"
                   ref={questionInputRef}
                   value={question}
-                  disabled={questionBusy || endRequestBusy}
+                  disabled={questionBusy || completionBusy}
                   onChange={(event) => {
                     setQuestion(event.target.value)
                     if (pendingQuestion?.content !== event.target.value.trim()) setPendingQuestion(null)
@@ -497,7 +471,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
                 <button
                   className="button question-form__submit"
                   type="submit"
-                  disabled={questionBusy || endRequestBusy || !question.trim()}
+                  disabled={questionBusy || completionBusy || !question.trim()}
                   aria-busy={questionBusy}
                   aria-label={awaitingEndConfirmation || awaitingPatientFollowUp ? '发送回复' : '发送问题'}
                 >
@@ -642,28 +616,12 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
                 <>
                   <div className="case-record-form__tip">
                     <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
-                    <span>{session.interview_status === 'ended'
-                      ? '问诊对话已经结束。请检查病例内容，最终提交后将不能修改。'
-                      : '病例会自动保存，结束问诊后仍可检查和编辑病例。'}</span>
+                    <span>病例会自动保存，提交后将无法修改。</span>
                   </div>
-                  {session.interview_status === 'ended' ? (
-                    <button className="button" type="submit" disabled={completionBusy}>
-                      {completionBusy ? '正在提交练习…' : '提交练习'}
-                      {!completionBusy && <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></svg>}
-                    </button>
-                  ) : (
-                    <button
-                      className="button"
-                      type="button"
-                      disabled={endRequestBusy || questionBusy}
-                      onClick={() => setEndDialogOpen(true)}
-                    >
-                      {endRequestBusy ? '正在结束问诊…' : '结束问诊'}
-                      {!endRequestBusy && (
-                        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></svg>
-                      )}
-                    </button>
-                  )}
+                  <button className="button" type="submit" disabled={completionBusy || questionBusy}>
+                    {completionBusy ? '正在提交练习…' : interviewEnded ? '提交练习' : '结束问诊并提交'}
+                    {!completionBusy && <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></svg>}
+                  </button>
                 </>
               )}
             </form>
@@ -714,41 +672,26 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
           )}
         </section>
       )}
-      {endDialogOpen && session.status === 'active' && session.interview_status !== 'ended' && (
+      {blankFields && session.status === 'active' && (
         <div className="case-submit-dialog__backdrop">
           <section
             className="case-submit-dialog"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="interview-end-title"
-            aria-describedby="interview-end-description"
+            aria-labelledby="case-submit-title"
+            aria-describedby="case-submit-description"
             onKeyDown={(event) => {
-              if (event.key === 'Escape') setEndDialogOpen(false)
+              if (event.key === 'Escape') setBlankFields(null)
             }}
           >
-            <h2 id="interview-end-title">确认结束问诊？</h2>
-            <small id="interview-end-description">结束后将关闭患者对话，你仍可编辑病例并提交练习。</small>
+            <h2 id="case-submit-title">{interviewEnded ? '确认提交练习？' : '确认结束问诊并提交练习？'}</h2>
+            {blankFields.length > 0 && <p>尚未填写：{blankFields.join('、')}。可以留空提交。</p>}
+            <small id="case-submit-description">
+              {interviewEnded ? '提交后病例将无法修改。' : '提交后将关闭患者对话，病例将无法修改。'}
+            </small>
             <div>
-              <button className="button button--secondary" type="button" autoFocus onClick={() => setEndDialogOpen(false)}>
-                继续问诊
-              </button>
-              <button className="button" type="button" onClick={() => void handleConfirmInterviewEnd()}>
-                确认结束
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
-      {blankFields && (
-        <div className="case-submit-dialog__backdrop">
-          <section className="case-submit-dialog" role="dialog" aria-modal="true" aria-labelledby="blank-fields-title">
-            <span>确认提交练习</span>
-            <h2 id="blank-fields-title">以下内容尚未填写</h2>
-            <p>{blankFields.join('、')}</p>
-            <small>留空不会影响练习提交，但提交后将无法补充或修改。</small>
-            <div>
-              <button className="button button--secondary" type="button" onClick={() => setBlankFields(null)}>
-                返回补充
+              <button className="button button--secondary" type="button" autoFocus onClick={() => setBlankFields(null)}>
+                {blankFields.length > 0 ? '返回补充' : '返回检查'}
               </button>
               <button
                 className="button"
@@ -758,7 +701,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
                   void finalizeSession()
                 }}
               >
-                仍然提交
+                确认提交
               </button>
             </div>
           </section>

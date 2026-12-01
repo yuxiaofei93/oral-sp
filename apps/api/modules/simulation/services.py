@@ -953,6 +953,13 @@ def _save_physical_exam_response(
         return consent_message, interaction_type
 
 
+def _record_interview_end(session: SimulationSession, *, now) -> None:
+    session.interview_status = InterviewStatus.ENDED
+    session.interview_ended_at = now
+    session.save(update_fields=["interview_status", "interview_ended_at", "updated_at"])
+    InterviewEndEvent.objects.create(session=session)
+
+
 def request_interview_end(
     *,
     session: SimulationSession,
@@ -980,10 +987,7 @@ def request_interview_end(
         ).exists():
             raise SessionLockedError("仍有患者回答正在生成，请等待回答完成后再结束问诊。")
         if confirmed:
-            locked.interview_status = InterviewStatus.ENDED
-            locked.interview_ended_at = timezone.now()
-            locked.save(update_fields=["interview_status", "interview_ended_at", "updated_at"])
-            InterviewEndEvent.objects.create(session=locked)
+            _record_interview_end(locked, now=timezone.now())
             return None
 
         if locked.interview_status == InterviewStatus.AWAITING_END_CONFIRMATION:
@@ -1508,6 +1512,7 @@ def complete_session(
     student,
     case_record: dict,
     expected_revision: int,
+    confirm_interview_end: bool = False,
 ) -> CompleteSessionResult:
     if session.student_id != student.id:
         raise AssignmentUnavailableError("无权访问该问诊会话。")
@@ -1537,9 +1542,11 @@ def complete_session(
             response_status=ResponseStatus.PROCESSING,
         ).exists():
             raise SessionLockedError("仍有患者回答正在生成，请等待回答完成后再提交练习。")
-        elif locked.interview_status != InterviewStatus.ENDED:
-            raise SessionLockedError("请先结束问诊，并明确回复患者的结束确认问题。")
+        elif locked.interview_status != InterviewStatus.ENDED and not confirm_interview_end:
+            raise SessionLockedError("请先确认结束问诊。")
         else:
+            if locked.interview_status != InterviewStatus.ENDED:
+                _record_interview_end(locked, now=now)
             specialty_exam = ""
             if PhysicalExamRelease.objects.filter(session=locked).exists():
                 try:

@@ -141,7 +141,7 @@ describe('StudentAssignments', () => {
     const thinking = screen.getByRole('status')
     expect(thinking).toHaveTextContent('患者正在思考')
     expect(outgoingMessage.compareDocumentPosition(thinking) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(screen.getByRole('button', { name: '结束问诊' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '结束问诊并提交' })).toBeDisabled()
     expect(conversation.scrollTop).toBe(500)
 
     act(() => {
@@ -164,7 +164,7 @@ describe('StudentAssignments', () => {
       '2026-08-04T01:00:05Z',
     ])
     expect(within(conversation).queryByText(/· #\d+/)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '结束问诊' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '结束问诊并提交' })).toBeEnabled()
     await waitFor(() => expect(questionInput).toHaveFocus())
     expect(fetchMock).toHaveBeenCalled()
   })
@@ -220,7 +220,7 @@ describe('StudentAssignments', () => {
     expect(screen.getByText('已超时')).toBeInTheDocument()
   })
 
-  it('confirms the interview end, then auto-saves and submits one read-only record', async () => {
+  it('reviews blank fields and ends the interview with one submission confirmation', async () => {
     const completedDraft = {
       chief_complaint: '牙龈疼痛约三年。',
       present_illness: '三年前开始反复牙龈疼痛。',
@@ -232,8 +232,6 @@ describe('StudentAssignments', () => {
     }
     let revision = 0
     let savedDraft = emptyCaseDraft
-    let interviewStatus: 'interviewing' | 'ended' = 'interviewing'
-    const endRequests: unknown[] = []
     const patchRequests: Array<{ expected_revision: number; case_draft: typeof emptyCaseDraft }> = []
     const completionRequests: Array<{ expected_revision: number; case_record: typeof emptyCaseDraft }> = []
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
@@ -258,15 +256,8 @@ describe('StudentAssignments', () => {
       if (url.endsWith('/student/sessions/session-1/')) {
         return Promise.resolve(new Response(JSON.stringify({
           ...session,
-          interview_status: interviewStatus,
-          interview_ended_at: interviewStatus === 'ended' ? '2026-08-06T00:55:00Z' : null,
           messages: [],
         }), { status: 200 }))
-      }
-      if (url.endsWith('/session-1/confirm-interview-end/')) {
-        endRequests.push(JSON.parse(String(init?.body)))
-        interviewStatus = 'ended'
-        return Promise.resolve(new Response(null, { status: 204 }))
       }
       if (url.endsWith('/session-1/draft/')) {
         const body = JSON.parse(String(init?.body))
@@ -282,13 +273,15 @@ describe('StudentAssignments', () => {
       if (url.endsWith('/session-1/complete/')) {
         const body = JSON.parse(String(init?.body))
         completionRequests.push(body)
-        expect(body).toEqual({ expected_revision: revision, case_record: completedDraft })
+        expect(body).toEqual({ expected_revision: revision, case_record: completedDraft, confirm_interview_end: true })
         revision += 1
         return Promise.resolve(new Response(JSON.stringify({
           reused: false,
           session: {
           ...session,
             status: 'completed',
+            interview_status: 'ended',
+            interview_ended_at: '2026-08-06T01:00:00Z',
             stage: 'completed',
             completed_at: '2026-08-06T01:00:00Z',
             remaining_seconds: 0,
@@ -310,25 +303,14 @@ describe('StudentAssignments', () => {
     fireEvent.click(screen.getByRole('button', { name: '继续练习' }))
     await waitFor(() => screen.getByRole('heading', { name: '牙周问诊练习' }))
 
-    const endButton = screen.getByRole('button', { name: '结束问诊' })
+    const endButton = screen.getByRole('button', { name: '结束问诊并提交' })
     fireEvent.click(endButton)
-    const endDialog = screen.getByRole('dialog', { name: '确认结束问诊？' })
-    expect(endRequests).toEqual([])
-    fireEvent.click(within(endDialog).getByRole('button', { name: '继续问诊' }))
-    expect(endDialog).not.toBeInTheDocument()
+    const confirmDialog = screen.getByRole('dialog', { name: '确认结束问诊并提交练习？' })
+    expect(confirmDialog).toHaveTextContent('主诉、现病史、既往史、家族史、诊断、处理、医嘱')
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: '返回补充' }))
+    expect(confirmDialog).not.toBeInTheDocument()
     expect(screen.getByLabelText('向患者提问')).toBeEnabled()
-    expect(endRequests).toEqual([])
-
-    fireEvent.click(endButton)
-    fireEvent.click(screen.getByRole('button', { name: '确认结束' }))
-    fireEvent.click(await screen.findByRole('button', { name: '提交练习' }))
-    expect(endRequests).toEqual([{ confirmed: true }])
-    expect(screen.queryByText('医生，我今天的诊疗结束了吗？')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('向患者提问')).not.toBeInTheDocument()
-
-    const blankDialog = screen.getByRole('dialog', { name: '以下内容尚未填写' })
-    expect(blankDialog).toHaveTextContent('主诉、现病史、既往史、家族史、诊断、处理、医嘱')
-    fireEvent.click(within(blankDialog).getByRole('button', { name: '返回补充' }))
+    expect(completionRequests).toEqual([])
 
     fireEvent.change(screen.getByRole('textbox', { name: '主诉' }), {
       target: { value: completedDraft.chief_complaint },
@@ -355,14 +337,16 @@ describe('StudentAssignments', () => {
     await waitFor(() => expect(patchRequests).toHaveLength(1))
     expect(patchRequests[0]).toEqual({ expected_revision: 0, case_draft: completedDraft })
     expect(screen.getByText('已保存')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '提交练习' }))
+    fireEvent.click(endButton)
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('尚未填写')
+    fireEvent.click(screen.getByRole('button', { name: '确认提交' }))
 
     await waitFor(() => expect(screen.getByRole('heading', { name: '已提交' })).toBeInTheDocument())
     expect(completionRequests).toHaveLength(1)
     expect(screen.getByRole('textbox', { name: '主诉' })).toHaveAttribute('readonly')
     expect(screen.getByRole('textbox', { name: '诊断' })).toHaveAttribute('readonly')
     expect(screen.queryByLabelText('向患者提问')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '提交练习' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '结束问诊并提交' })).not.toBeInTheDocument()
   })
 
   it('serializes in-flight draft changes and allows a failed save to retry', async () => {

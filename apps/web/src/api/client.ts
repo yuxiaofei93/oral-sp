@@ -807,10 +807,6 @@ export function askPatient(
   return mutate('POST', `/oral-sp/api/student/sessions/${sessionId}/messages/`, payload)
 }
 
-export function confirmInterviewEnd(sessionId: string): Promise<void> {
-  return mutate('POST', `/oral-sp/api/student/sessions/${sessionId}/confirm-interview-end/`, { confirmed: true })
-}
-
 export function saveStudentCaseDraft(
   sessionId: string,
   payload: { expected_revision: number; case_draft: StudentCaseDraft },
@@ -820,7 +816,7 @@ export function saveStudentCaseDraft(
 
 export function completeStudentSession(
   sessionId: string,
-  payload: { expected_revision: number; case_record: StudentCaseDraft },
+  payload: { expected_revision: number; case_record: StudentCaseDraft; confirm_interview_end: boolean },
 ): Promise<{ reused: boolean; session: SimulationSession }> {
   return mutate('POST', `/oral-sp/api/student/sessions/${sessionId}/complete/`, payload)
 }

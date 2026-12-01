@@ -154,6 +154,7 @@ class CaseDraftUpdateSerializer(serializers.Serializer):
 
 
 class SessionCompleteSerializer(serializers.Serializer):
+    confirm_interview_end = serializers.BooleanField(default=False)
     expected_revision = serializers.IntegerField(min_value=0)
     case_record = CaseRecordInputSerializer()
 

@@ -404,7 +404,7 @@ def test_interview_end_confirmation_controls_conversation_state_and_emits_event(
     _, student, assignment = make_exam_data(suffix="4")
     session = start_session(assignment=assignment, student=student).session
 
-    with pytest.raises(SessionLockedError, match="明确回复患者"):
+    with pytest.raises(SessionLockedError, match="请先确认结束问诊"):
         complete_session(
             session=session,
             student=student,
@@ -1395,7 +1395,11 @@ def test_completion_api_waits_for_patient_answer():
     client.force_authenticate(student)
     response = client.post(
         reverse("student-session-complete", kwargs={"session_id": session.id}),
-        {"expected_revision": 0, "case_record": case_record_payload(correct=True)},
+        {
+            "expected_revision": 0,
+            "case_record": case_record_payload(correct=True),
+            "confirm_interview_end": True,
+        },
         format="json",
     )
 
@@ -1405,24 +1409,22 @@ def test_completion_api_waits_for_patient_answer():
     session.refresh_from_db()
     assert session.status == SessionStatus.ACTIVE
     assert session.submissions.count() == 0
+    assert not InterviewEndEvent.objects.filter(session=session).exists()
 
     session.messages.filter(role=MessageRole.STUDENT).update(
         response_status=ResponseStatus.COMPLETED
     )
     session.last_message_sequence = 1
     session.save(update_fields=["last_message_sequence", "updated_at"])
-    confirm_interview_end(
-        session=session,
-        student=student,
-        client_message_id="processing_end_confirmation_01",
-    )
     blank_record = {field: "" for field in case_record_payload(correct=True)}
     allowed = client.post(
         reverse("student-session-complete", kwargs={"session_id": session.id}),
-        {"expected_revision": 0, "case_record": blank_record},
+        {"expected_revision": 0, "case_record": blank_record, "confirm_interview_end": True},
         format="json",
     )
     assert allowed.status_code == 201
+    assert allowed.json()["session"]["interview_status"] == InterviewStatus.ENDED
+    assert InterviewEndEvent.objects.filter(session=session).count() == 1
     assert allowed.json()["session"]["case_record"]["diagnosis"] == ""
 
 
