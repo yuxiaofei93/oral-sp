@@ -94,6 +94,11 @@ urlpatterns = [
         name="student-session-message",
     ),
     path(
+        "student/sessions/<uuid:session_id>/confirm-interview-end/",
+        StudentSessionInterviewEndView.as_view(),
+        name="student-session-confirm-interview-end",
+    ),
+    path(
         "student/sessions/<uuid:session_id>/interview-end/",
         StudentSessionInterviewEndView.as_view(),
         name="student-session-interview-end",

@@ -29,7 +29,6 @@ from .serializers import (
     CaseDraftUpdateSerializer,
     ExchangeSerializer,
     FeedbackSerializer,
-    InterviewEndRequestResultSerializer,
     SessionCompleteSerializer,
     SessionSerializer,
     StudentAssignmentSerializer,
@@ -469,18 +468,17 @@ class StudentSessionInterviewEndView(APIView):
     permission_classes = [IsStudent]
 
     def post(self, request, session_id):
+        if not isinstance(request.data, dict) or request.data.get("confirmed") is not True:
+            return Response(
+                {"detail": "请在弹窗中确认结束问诊。"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         session = get_object_or_404(student_session_queryset(request.user), pk=session_id)
         try:
-            result = request_interview_end(
-                session=session,
-                student=request.user,
-            )
+            request_interview_end(session=session, student=request.user, confirmed=True)
         except SimulationError as error:
             return simulation_error_response(error)
-        return Response(
-            InterviewEndRequestResultSerializer(result).data,
-            status=status.HTTP_200_OK if result.reused else status.HTTP_201_CREATED,
-        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class StudentSessionDraftView(APIView):

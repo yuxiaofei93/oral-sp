@@ -957,7 +957,8 @@ def request_interview_end(
     *,
     session: SimulationSession,
     student,
-) -> RequestInterviewEndResult:
+    confirmed: bool = False,
+) -> RequestInterviewEndResult | None:
     if session.student_id != student.id:
         raise AssignmentUnavailableError("无权访问该问诊会话。")
     with transaction.atomic():
@@ -966,6 +967,8 @@ def request_interview_end(
         )
         if _expire_if_needed(locked):
             raise SessionExpiredError("考试时间已经结束，当前内容已自动保存。")
+        if confirmed and locked.interview_status == InterviewStatus.ENDED:
+            return None
         if locked.status != SessionStatus.ACTIVE or locked.stage != SessionStage.INTERVIEW:
             raise SessionLockedError("该问诊会话已经结束。")
         if locked.interview_status == InterviewStatus.ENDED:
@@ -976,6 +979,13 @@ def request_interview_end(
             response_status=ResponseStatus.PROCESSING,
         ).exists():
             raise SessionLockedError("仍有患者回答正在生成，请等待回答完成后再结束问诊。")
+        if confirmed:
+            locked.interview_status = InterviewStatus.ENDED
+            locked.interview_ended_at = timezone.now()
+            locked.save(update_fields=["interview_status", "interview_ended_at", "updated_at"])
+            InterviewEndEvent.objects.create(session=locked)
+            return None
+
         if locked.interview_status == InterviewStatus.AWAITING_END_CONFIRMATION:
             existing = (
                 Message.objects.filter(

@@ -293,11 +293,6 @@ class ExchangeSerializer(serializers.Serializer):
     )
 
 
-class InterviewEndRequestResultSerializer(serializers.Serializer):
-    patient_message = MessageSerializer()
-    reused = serializers.BooleanField()
-
-
 class FeedbackSerializer(serializers.Serializer):
     session_id = serializers.UUIDField()
     standard_diagnoses = serializers.ListField(child=serializers.DictField())

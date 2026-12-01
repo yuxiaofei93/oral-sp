@@ -807,11 +807,8 @@ export function askPatient(
   return mutate('POST', `/oral-sp/api/student/sessions/${sessionId}/messages/`, payload)
 }
 
-export function requestInterviewEnd(sessionId: string): Promise<{
-  patient_message: SessionMessage
-  reused: boolean
-}> {
-  return mutate('POST', `/oral-sp/api/student/sessions/${sessionId}/interview-end/`)
+export function confirmInterviewEnd(sessionId: string): Promise<void> {
+  return mutate('POST', `/oral-sp/api/student/sessions/${sessionId}/confirm-interview-end/`, { confirmed: true })
 }
 
 export function saveStudentCaseDraft(

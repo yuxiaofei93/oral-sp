@@ -1272,7 +1272,8 @@ def test_student_api_runs_idempotent_interview_exchange():
 
 
 @pytest.mark.django_db
-def test_student_draft_and_completion_api_are_versioned_and_idempotent():
+@pytest.mark.parametrize("legacy_confirmation_pending", [False, True])
+def test_student_draft_and_completion_api_are_versioned_and_idempotent(legacy_confirmation_pending):
     _, student, assignment = make_exam_data(suffix="0")
     session = start_session(assignment=assignment, student=student).session
     client = APIClient()
@@ -1303,18 +1304,24 @@ def test_student_draft_and_completion_api_are_versioned_and_idempotent():
         content="请允许我检查一下您的口腔。",
         client_message_id="complete_exam_request_01",
     )
-    end_request = client.post(
-        reverse("student-session-interview-end", kwargs={"session_id": session.id})
-    )
-    assert end_request.status_code == 201
-    assert end_request.json()["patient_message"]["content"] == "医生，我今天的诊疗结束了吗？"
-    end_confirmation = client.post(
-        reverse("student-session-message", kwargs={"session_id": session.id}),
-        {"content": "是的", "client_message_id": "api_end_confirmation_01"},
-        format="json",
-    )
-    assert end_confirmation.status_code == 200
-    assert end_confirmation.json()["interaction_type"] == "interview_end_confirmed"
+    if legacy_confirmation_pending:
+        request_interview_end(session=session, student=student)
+    message_count = Message.objects.filter(session=session).count()
+    legacy_url = reverse("student-session-interview-end", kwargs={"session_id": session.id})
+    assert client.post(legacy_url).status_code == 400
+    assert Message.objects.filter(session=session).count() == message_count
+    end_url = reverse("student-session-confirm-interview-end", kwargs={"session_id": session.id})
+    for _ in range(2):
+        response = client.post(end_url, {"confirmed": True}, format="json")
+        assert response.status_code == 204
+
+    session.refresh_from_db()
+    assert session.interview_status == InterviewStatus.ENDED
+    assert session.interview_ended_at is not None
+    assert Message.objects.filter(session=session).count() == message_count
+    event = InterviewEndEvent.objects.get(session=session)
+    assert event.confirmation_question_id is None
+    assert event.confirmation_response_id is None
     submitted_payload = {**payload, "specialty_exam": "客户端伪造的检查结果"}
     completed = client.post(
         complete_url,

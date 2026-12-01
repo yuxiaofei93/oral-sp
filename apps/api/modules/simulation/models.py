@@ -295,11 +295,13 @@ class InterviewEndEvent(models.Model):
         Message,
         on_delete=models.PROTECT,
         related_name="triggered_interview_end_events",
+        null=True,
     )
     confirmation_response = models.OneToOneField(
         Message,
         on_delete=models.PROTECT,
         related_name="confirmed_interview_end_event",
+        null=True,
     )
     created_at = models.DateTimeField(auto_now_add=True)
 

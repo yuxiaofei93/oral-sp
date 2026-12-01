@@ -11,7 +11,7 @@ import {
   getSessionFeedback,
   getStudentSession,
   listStudentAssignments,
-  requestInterviewEnd,
+  confirmInterviewEnd,
   saveStudentCaseDraft,
   startStudentSession,
 } from '../api/client'
@@ -127,6 +127,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
   const [physicalExamOpen, setPhysicalExamOpen] = useState(false)
   const [questionBusy, setQuestionBusy] = useState(false)
   const [completionBusy, setCompletionBusy] = useState(false)
+  const [endDialogOpen, setEndDialogOpen] = useState(false)
   const [endRequestBusy, setEndRequestBusy] = useState(false)
   const [feedbackBusy, setFeedbackBusy] = useState(false)
   const [error, setError] = useState('')
@@ -264,7 +265,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
   async function handleQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const content = question.trim()
-    if (!content || questionBusy) return
+    if (!content || questionBusy || endRequestBusy) return
     const outgoing =
       pendingQuestion?.content === content
         ? pendingQuestion
@@ -329,17 +330,21 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
     void finalizeSession()
   }
 
-  async function handleRequestInterviewEnd() {
+  async function handleConfirmInterviewEnd() {
+    setEndDialogOpen(false)
     setEndRequestBusy(true)
     setError('')
     try {
-      await requestInterviewEnd(session.id)
-      await refreshSession()
+      await confirmInterviewEnd(session.id)
+      const refreshed = await refreshSession()
+      if (refreshed.interview_status !== 'ended') {
+        setError('问诊尚未结束，请刷新页面后重试。')
+      }
     } catch (requestError: unknown) {
       setError(
         requestError instanceof ApiError
           ? requestError.message
-          : '暂时无法发起问诊结束确认，请稍后重试。',
+          : '暂时无法结束问诊，请稍后重试。',
       )
     } finally {
       setEndRequestBusy(false)
@@ -475,7 +480,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
                   id="patient-question"
                   ref={questionInputRef}
                   value={question}
-                  disabled={questionBusy}
+                  disabled={questionBusy || endRequestBusy}
                   onChange={(event) => {
                     setQuestion(event.target.value)
                     if (pendingQuestion?.content !== event.target.value.trim()) setPendingQuestion(null)
@@ -492,7 +497,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
                 <button
                   className="button question-form__submit"
                   type="submit"
-                  disabled={questionBusy || !question.trim()}
+                  disabled={questionBusy || endRequestBusy || !question.trim()}
                   aria-busy={questionBusy}
                   aria-label={awaitingEndConfirmation || awaitingPatientFollowUp ? '发送回复' : '发送问题'}
                 >
@@ -639,7 +644,7 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
                     <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
                     <span>{session.interview_status === 'ended'
                       ? '问诊对话已经结束。请检查病例内容，最终提交后将不能修改。'
-                      : '病例会自动保存。准备结束时，患者会询问本次诊疗是否结束。'}</span>
+                      : '病例会自动保存，结束问诊后仍可检查和编辑病例。'}</span>
                   </div>
                   {session.interview_status === 'ended' ? (
                     <button className="button" type="submit" disabled={completionBusy}>
@@ -650,15 +655,11 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
                     <button
                       className="button"
                       type="button"
-                      disabled={endRequestBusy || awaitingEndConfirmation || questionBusy}
-                      onClick={() => void handleRequestInterviewEnd()}
+                      disabled={endRequestBusy || questionBusy}
+                      onClick={() => setEndDialogOpen(true)}
                     >
-                      {endRequestBusy
-                        ? '正在询问患者…'
-                        : awaitingEndConfirmation
-                          ? '请先回答患者的结束确认'
-                          : '准备结束问诊'}
-                      {!endRequestBusy && !awaitingEndConfirmation && (
+                      {endRequestBusy ? '正在结束问诊…' : '结束问诊'}
+                      {!endRequestBusy && (
                         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></svg>
                       )}
                     </button>
@@ -712,6 +713,31 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
             </div>
           )}
         </section>
+      )}
+      {endDialogOpen && session.status === 'active' && session.interview_status !== 'ended' && (
+        <div className="case-submit-dialog__backdrop">
+          <section
+            className="case-submit-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="interview-end-title"
+            aria-describedby="interview-end-description"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') setEndDialogOpen(false)
+            }}
+          >
+            <h2 id="interview-end-title">确认结束问诊？</h2>
+            <small id="interview-end-description">结束后将关闭患者对话，你仍可编辑病例并提交练习。</small>
+            <div>
+              <button className="button button--secondary" type="button" autoFocus onClick={() => setEndDialogOpen(false)}>
+                继续问诊
+              </button>
+              <button className="button" type="button" onClick={() => void handleConfirmInterviewEnd()}>
+                确认结束
+              </button>
+            </div>
+          </section>
+        </div>
       )}
       {blankFields && (
         <div className="case-submit-dialog__backdrop">
