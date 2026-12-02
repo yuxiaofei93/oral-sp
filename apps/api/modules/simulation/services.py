@@ -2,6 +2,7 @@ import os
 from dataclasses import dataclass
 from datetime import timedelta
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -16,6 +17,7 @@ from modules.cases.prompts import (
 )
 from modules.cases.services import effective_patient_follow_up, effective_patient_style
 
+from .ai_feedback import PROMPT_VERSION as AI_FEEDBACK_PROMPT_VERSION
 from .gateways import (
     FOLLOW_UP_ASK_ACTION,
     FOLLOW_UP_CLOSE_ACTION,
@@ -45,6 +47,7 @@ from .gateways import (
     student_turn_asks_patient,
 )
 from .models import (
+    AIFeedback,
     AssignmentStatus,
     AssignmentStudent,
     CaseAssignment,
@@ -1561,6 +1564,10 @@ def complete_session(
                 submission_type=SubmissionType.CASE_RECORD,
                 payload=final_record,
             )
+            if settings.AI_FEEDBACK_ENABLED:
+                AIFeedback.objects.create(
+                    submission=submission, prompt_version=AI_FEEDBACK_PROMPT_VERSION
+                )
             locked.case_draft = case_record
             locked.case_draft_revision += 1
             locked.stage = SessionStage.COMPLETED
@@ -1663,11 +1670,6 @@ def feedback_for_session(*, session: SimulationSession, student) -> dict:
                     if effective_by_code[result.code] is not None
                     else None
                 ),
-                "adjustment_reason": (
-                    str(overrides[result.code].get("reason", ""))
-                    if result.code in overrides
-                    else ""
-                ),
                 "max_score": float(result.max_score),
                 "decision": result.decision,
                 "effective_decision": effective_decision(
@@ -1687,5 +1689,4 @@ def feedback_for_session(*, session: SimulationSession, student) -> dict:
             f"发现 {len(visible_omissions)} 个遗漏项和 "
             f"{len(visible_errors)} 个需关注项。"
         ),
-        "teacher_comment": review.comment if review else "",
     }

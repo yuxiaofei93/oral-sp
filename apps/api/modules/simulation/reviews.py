@@ -143,7 +143,6 @@ def create_teacher_review(
     *,
     session: SimulationSession,
     reviewer,
-    comment: str,
     scores: list[dict],
 ) -> TeacherReviewResult:
     with transaction.atomic():
@@ -181,15 +180,10 @@ def create_teacher_review(
                 "reason": reason,
             }
 
-        normalized_comment = comment.strip()
-        if not normalized_comment and not normalized_overrides:
-            raise TeacherReviewError("请至少填写教师评语或调整一个评分项。")
+        if not normalized_overrides:
+            raise TeacherReviewError("请至少调整一个评分项。")
 
-        if (
-            previous
-            and previous.comment == normalized_comment
-            and previous.score_overrides == normalized_overrides
-        ):
+        if previous and previous.score_overrides == normalized_overrides:
             return TeacherReviewResult(review=previous, created=False)
 
         effective = []
@@ -217,7 +211,6 @@ def create_teacher_review(
             revision=(previous.revision + 1) if previous else 1,
             reviewer=reviewer,
             score_overrides=normalized_overrides,
-            comment=normalized_comment,
             final_score=_money(final_score),
             scored_maximum=_money(scored_maximum),
             maximum_score=_money(maximum_score),

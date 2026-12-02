@@ -3,6 +3,7 @@ from django.urls import path
 from .views import (
     StudentAssignmentListView,
     StudentPhysicalExamAssetContentView,
+    StudentSessionAIFeedbackView,
     StudentSessionCompleteView,
     StudentSessionDetailView,
     StudentSessionDraftView,
@@ -18,6 +19,7 @@ from .views import (
     TeacherAssignmentResponseListView,
     TeacherAssignmentStatisticsView,
     TeacherPhysicalExamAssetContentView,
+    TeacherSessionAIFeedbackView,
     TeacherSessionRecordView,
     TeacherSessionReviewView,
 )
@@ -74,6 +76,11 @@ urlpatterns = [
         name="teacher-session-review",
     ),
     path(
+        "teacher/sessions/<uuid:session_id>/ai-feedback/",
+        TeacherSessionAIFeedbackView.as_view(),
+        name="teacher-session-ai-feedback",
+    ),
+    path(
         "student/assignments/",
         StudentAssignmentListView.as_view(),
         name="student-assignment-list",
@@ -122,5 +129,10 @@ urlpatterns = [
         "student/sessions/<uuid:session_id>/feedback/",
         StudentSessionFeedbackView.as_view(),
         name="student-session-feedback",
+    ),
+    path(
+        "student/sessions/<uuid:session_id>/ai-feedback/",
+        StudentSessionAIFeedbackView.as_view(),
+        name="student-session-ai-feedback",
     ),
 ]

@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { TeacherAssignment } from '../api/client'
+import { type AIFeedbackState, TeacherAssignment } from '../api/client'
+import { AIFeedbackPanel } from '../AIFeedbackPanel'
 import { TeacherResponses } from './TeacherResponses'
 
 const assignment: TeacherAssignment = {
@@ -32,6 +33,30 @@ describe('TeacherResponses', () => {
     vi.restoreAllMocks()
   })
 
+  it('shows final AI feedback and evidence to teachers as read-only', () => {
+    const items: AIFeedbackState['items'] = [
+      {
+        category: 'interview', comment: '请追问发作时间。', needs_review: false,
+        evidence: [{ id: 'turn:1', label: '第 1 条 · 学员', excerpt: '疼了多久？' }],
+        sources: [],
+      },
+      {
+        category: 'reasoning', comment: '教材依据需要核查。', needs_review: true,
+        evidence: [{ label: '病历 · 诊断', excerpt: '待确诊' }],
+        sources: [],
+      },
+    ]
+    const initial: AIFeedbackState = {
+      status: 'ready', items, error_code: '',
+    }
+    render(<AIFeedbackPanel sessionId="session-1" initial={initial} teacher />)
+    expect(screen.getByRole('link', { name: '第 1 条 · 学员' })).toHaveAttribute('href', '#consultation-turn-1')
+    expect(screen.getByText('请追问发作时间。')).toBeInTheDocument()
+    expect(screen.getByText('证据待补充')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
   it('shows the consultation record and submits a teacher review', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       const url = String(input)
@@ -44,7 +69,7 @@ describe('TeacherResponses', () => {
             JSON.stringify({
               id: 'review-1', revision: 1, reviewer_id: 'teacher-1', reviewer_name: '教师甲',
               score_overrides: { 'fact:duration': { score: '1.00', reason: '追问深度不足' } },
-              comment: '继续加强追问', final_score: 7, scored_maximum: 8, maximum_score: 9,
+              final_score: 7, scored_maximum: 8, maximum_score: 9,
               provisional: true, created_at: '2026-08-04T01:00:00Z',
             }),
             { status: 201 },
@@ -175,11 +200,10 @@ describe('TeacherResponses', () => {
     expect(screen.getByText('慢性牙周炎。')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: '评分与证据' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: '病例标准答案' })).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '教师评语' })).toBeInTheDocument()
-    expect(screen.getAllByText('教师评语')).toHaveLength(1)
+    expect(screen.getByRole('heading', { name: '成绩复核' })).toBeInTheDocument()
+    expect(screen.queryByText('教师评语')).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('复核分数'), { target: { value: '1' } })
     fireEvent.change(screen.getByLabelText('改分理由（改分时必填）'), { target: { value: '追问深度不足' } })
-    fireEvent.change(screen.getByLabelText('教师评语'), { target: { value: '继续加强追问' } })
     const saveButton = screen.getByRole('button', { name: '保存复核版本' })
     expect(saveButton).toHaveClass('button')
     fireEvent.click(saveButton)
@@ -188,7 +212,6 @@ describe('TeacherResponses', () => {
       const reviewCall = fetchMock.mock.calls.find(([input]) => String(input).endsWith('/session-1/reviews/'))
       expect(reviewCall).toBeDefined()
       expect(JSON.parse(String(reviewCall?.[1]?.body))).toEqual({
-        comment: '继续加强追问',
         scores: [{ code: 'fact:duration', score: 1, reason: '追问深度不足' }],
       })
     })

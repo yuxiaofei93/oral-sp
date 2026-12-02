@@ -61,7 +61,7 @@ export function ConsultationConversation({
   return (
     <div className="conversation consultation-conversation" role={live ? 'log' : 'region'} aria-label="问诊记录" ref={scrollRef}>
       <ConversationTime timestamp={session.started_at} />
-      <article className="message message--patient" tabIndex={0}>
+      <article className="message message--patient" id="consultation-turn-0" tabIndex={0}>
         <MessageAvatar role="patient" patientName={patientName} portraitId={portraitId} />
         <p>{session.opening_statement}</p>
         <footer className="message__meta">
@@ -71,7 +71,7 @@ export function ConsultationConversation({
       {session.messages.map((message, index) => (
         <Fragment key={message.id}>
           <ConversationTime timestamp={message.created_at} previous={session.messages[index - 1]?.created_at ?? session.started_at} />
-          <article className={`message message--${message.role}`} tabIndex={0}>
+          <article className={`message message--${message.role}`} id={`consultation-turn-${message.sequence}`} tabIndex={0}>
             <MessageAvatar role={message.role} studentLabel={studentLabel} patientName={patientName} portraitId={portraitId} />
             <p>{message.content}</p>
             {message.kind === 'physical_exam_result' && onOpenPhysicalExam && (

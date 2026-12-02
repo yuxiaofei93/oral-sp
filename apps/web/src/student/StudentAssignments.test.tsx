@@ -232,6 +232,7 @@ describe('StudentAssignments', () => {
     }
     let revision = 0
     let savedDraft = emptyCaseDraft
+    let aiRequests = 0
     const patchRequests: Array<{ expected_revision: number; case_draft: typeof emptyCaseDraft }> = []
     const completionRequests: Array<{ expected_revision: number; case_record: typeof emptyCaseDraft }> = []
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
@@ -269,6 +270,23 @@ describe('StudentAssignments', () => {
           case_draft: savedDraft,
           case_draft_revision: revision,
         }), { status: 200 }))
+      }
+      if (url.endsWith('/session-1/ai-feedback/')) {
+        aiRequests += 1
+        if (aiRequests === 1) {
+          return Promise.resolve(Response.json({ status: 'queued', items: [], error_code: '' }))
+        }
+        return Promise.resolve(Response.json({
+          status: 'ready',
+          items: [{
+            category: 'interview',
+            comment: '建议补充发作时间的追问。',
+            needs_review: false,
+            evidence: [{ label: '病历 · 现病史', excerpt: completedDraft.present_illness }],
+            sources: [],
+          }],
+          error_code: '',
+        }))
       }
       if (url.endsWith('/session-1/complete/')) {
         const body = JSON.parse(String(init?.body))
@@ -341,12 +359,19 @@ describe('StudentAssignments', () => {
     expect(screen.getByRole('dialog')).not.toHaveTextContent('尚未填写')
     fireEvent.click(screen.getByRole('button', { name: '确认提交' }))
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: '已提交' })).toBeInTheDocument())
+    expect(await screen.findByText('已提交')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '已提交' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '检查反馈是否发布' })).not.toBeInTheDocument()
     expect(completionRequests).toHaveLength(1)
     expect(screen.getByRole('textbox', { name: '主诉' })).toHaveAttribute('readonly')
     expect(screen.getByRole('textbox', { name: '诊断' })).toHaveAttribute('readonly')
     expect(screen.queryByLabelText('向患者提问')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '结束问诊并提交' })).not.toBeInTheDocument()
+    expect(await screen.findByText('AI 正在生成评语。完成后会在这里显示。')).toBeInTheDocument()
+    const feedbackHeading = screen.getByRole('heading', { name: 'AI 带教评语' })
+    expect(screen.getByRole('textbox', { name: '医嘱' }).compareDocumentPosition(feedbackHeading))
+      .toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(await screen.findByText('建议补充发作时间的追问。', {}, { timeout: 3500 })).toBeInTheDocument()
   })
 
   it('serializes in-flight draft changes and allows a failed save to retry', async () => {
@@ -513,7 +538,10 @@ describe('StudentAssignments', () => {
     expect(screen.getByRole('dialog', { name: '口腔体格检查所见' })).toBeInTheDocument()
   })
 
-  it('shows released score, omissions and standard answers only from feedback API', async () => {
+  it.each([
+    { name: 'shows published results directly', withResults: true },
+    { name: 'omits the results area when there are no scores or answers', withResults: false },
+  ])('$name', async ({ withResults }) => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       const url = String(input)
       if (url.endsWith('/student/assignments/')) {
@@ -543,19 +571,22 @@ describe('StudentAssignments', () => {
             JSON.stringify({
               session_id: 'session-1',
               score: { automatic_score: 6, final_score: 7, scored_maximum: 8, maximum_score: 9, provisional: true },
-              scoring_items: [
+              scoring_items: withResults ? [
                 { code: 'score.final', label: '最终诊断', automatic_score: 0, teacher_score: 1, effective_score: 1, adjustment_reason: '诊断方向基本正确。', max_score: 3, decision: 'missed', effective_decision: 'partial', reason: '未命中标准诊断。', evidence_excerpt: '未明确', standard_answer: '慢性牙周炎' },
-              ],
-              omissions: [{ code: 'score.final', label: '最终诊断', reason: '未命中标准诊断。', standard_answer: '慢性牙周炎' }],
+              ] : [],
+              omissions: withResults ? [{ code: 'score.final', label: '最终诊断', reason: '未命中标准诊断。', standard_answer: '慢性牙周炎' }] : [],
               errors: [],
               feedback_summary: '发现 1 个遗漏项。',
-              teacher_comment: '建议补充诊断依据。',
-              standard_diagnoses: [{ type: 'final', name: '慢性牙周炎', supporting_evidence: [] }],
-              standard_tests: [{ code: 'probe', name: '牙周探诊', result: '探诊深度增加', interpretation: '支持诊断' }],
+              standard_diagnoses: withResults ? [{ type: 'final', name: '慢性牙周炎', supporting_evidence: [] }] : [],
+              standard_tests: withResults ? [{ code: 'probe', name: '牙周探诊', result: '探诊深度增加', interpretation: '支持诊断' }] : [],
+              physical_exam_result: { access_reason: 'feedback', findings_text: '牙龈红肿。', images: [], attachments: [] },
             }),
             { status: 200 },
           ),
         )
+      }
+      if (url.endsWith('/student/sessions/session-1/ai-feedback/')) {
+        return Promise.resolve(new Response(null, { status: 204 }))
       }
       if (url.endsWith('/student/sessions/session-1/')) {
         return Promise.resolve(
@@ -576,12 +607,21 @@ describe('StudentAssignments', () => {
     render(<StudentAssignments />)
     await waitFor(() => screen.getByRole('button', { name: '查看记录' }))
     fireEvent.click(screen.getByRole('button', { name: '查看记录' }))
-    await waitFor(() => screen.getByRole('button', { name: '查看教师已发布反馈' }))
-    fireEvent.click(screen.getByRole('button', { name: '查看教师已发布反馈' }))
+    const examButton = await screen.findByRole('button', { name: '查看标准体格检查资料' })
+    expect(within(screen.getByRole('region', { name: /专科检查/ })).getByRole('button')).toBe(examButton)
+    expect(screen.queryByRole('heading', { name: '已提交' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '查看教师已发布反馈' })).not.toBeInTheDocument()
 
-    await waitFor(() => expect(screen.getByText('7')).toBeInTheDocument())
-    expect(screen.getAllByText(/慢性牙周炎/).length).toBeGreaterThan(0)
-    expect(screen.getByText(/发现 1 个遗漏项/)).toBeInTheDocument()
-    expect(screen.getByText('建议补充诊断依据。')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'AI 带教评语' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '生成 AI 评语' })).not.toBeInTheDocument()
+    if (withResults) {
+      const results = screen.getByRole('region', { name: '已发布成绩与标准答案' })
+      expect(within(results).getByText('7')).toBeInTheDocument()
+      expect(within(results).getAllByText(/慢性牙周炎/).length).toBeGreaterThan(0)
+      expect(within(results).getByText(/发现 1 个遗漏项/)).toBeInTheDocument()
+      expect(within(results).queryByText('诊断方向基本正确。')).not.toBeInTheDocument()
+    } else {
+      expect(screen.queryByRole('region', { name: '已发布成绩与标准答案' })).not.toBeInTheDocument()
+    }
   })
 })

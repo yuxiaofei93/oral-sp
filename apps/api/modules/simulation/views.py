@@ -12,6 +12,11 @@ from modules.cases.assets import asset_path
 from modules.cases.models import CaseVersion, PhysicalExamAsset, VersionStatus
 from modules.teaching.models import ClassGroup
 
+from .ai_feedback import (
+    AIFeedbackError,
+    ai_feedback_state,
+    retry_feedback,
+)
 from .models import CaseAssignment, SessionAssessment, SimulationSession
 from .reporting import assignment_csv, assignment_report
 from .reviews import (
@@ -389,6 +394,39 @@ class TeacherSessionReviewView(APIView):
             TeacherReviewSerializer(result.review).data,
             status=status.HTTP_201_CREATED if result.created else status.HTTP_200_OK,
         )
+
+
+class TeacherSessionAIFeedbackView(APIView):
+    permission_classes = [IsTeacherOrAdministrator]
+
+    def get(self, request, session_id):
+        queryset = teacher_session_queryset(request.user).prefetch_related(None)
+        session = get_object_or_404(queryset, pk=session_id)
+        state = ai_feedback_state(session, teacher=True)
+        return Response(state) if state is not None else Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class StudentSessionAIFeedbackView(APIView):
+    permission_classes = [IsStudent]
+
+    def _session(self, request, session_id):
+        queryset = student_session_queryset(request.user).prefetch_related(None)
+        return get_object_or_404(queryset, pk=session_id)
+
+    def get(self, request, session_id):
+        state = ai_feedback_state(self._session(request, session_id))
+        return Response(state) if state is not None else Response(status=status.HTTP_204_NO_CONTENT)
+
+    def post(self, request, session_id):
+        session = self._session(request, session_id)
+        try:
+            retry_feedback(session)
+        except AIFeedbackError as error:
+            return Response(
+                {"detail": str(error), "code": error.code}, status=status.HTTP_409_CONFLICT
+            )
+        session.refresh_from_db(fields=["status"])
+        return Response(ai_feedback_state(session))
 
 
 class StudentAssignmentListView(APIView):

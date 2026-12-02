@@ -30,3 +30,38 @@ make web-install
 make test      # 后端测试、前端测试及双端构建
 make api-lint  # 后端静态检查
 ```
+
+## AI 带教评语
+
+学员提交病例后，后台生成 AI 带教评语。提交页面显示生成状态，完成后直接展示评语与出处。生成失败可以在同一份练习中重试。教师可在练习记录中查看同一份评语。任务的成绩和标准答案沿用统一发布流程。
+
+### 复用教材数据
+
+将教材数据包解压到仓库的 `var/textbook/`。其他应用也可以直接使用其中的 UTF-8 JSONL 文件。
+
+- `manifest.json` 记录书目信息、PDF 校验值、章节书签和文件校验值。
+- `pages.jsonl` 保留全部 PDF 页，包含印刷页码、PDF 原文字层、OCR 行及定位框、按页整理的正文。
+- `passages.jsonl` 包含用于检索的文本片段，每条有编号、章节、页码和正文行范围。
+- `validation.json` 记录页码覆盖、文件校验和检索样例。
+
+文本和表格来自 PDF 文字层和 OCR。引用的重要知识点和表格可通过双页码回到原件核对。日常运行和后续换检索方式均可直接使用这份数据。
+
+使用以下命令重新校验数据包。加上 `--source-pdf /path/to/book.pdf` 还可以校验原始 PDF。
+
+```sh
+PYTHONPATH=apps/api .venv/bin/python scripts/validate-textbook.py var/textbook
+```
+
+需要重新生成时，提取脚本使用 `pypdf`，macOS 的第二套文字识别使用系统 Vision。
+
+```sh
+swiftc -O scripts/textbook-ocr.swift -o /tmp/oralsp-textbook-ocr
+/tmp/oralsp-textbook-ocr "/path/to/book.pdf" 1 227 > /tmp/oralsp-textbook-ocr.jsonl
+python3 scripts/prepare-textbook.py "/path/to/book.pdf" var/textbook --ocr /tmp/oralsp-textbook-ocr.jsonl
+```
+
+### 运行评语服务
+
+本地重部署脚本会在迁移后启动评语进程。设置 `AI_FEEDBACK_ENABLED=true` 启用生成。评语复用 `LLM_*` 模型配置，每次请求包含学员可见的模拟问诊和检查、提交病历、训练维度和检索到的少量教材正文。可以用 `AI_TEXTBOOK_DIR` 指向另一份兼容数据。
+
+生产环境解压数据后，在 `.env.production` 设置 `AI_FEEDBACK_ENABLED=true`。应用迁移后安装并启用 `deploy/oral-sp-ai-feedback.service`，同时重启 API 加载配置。也可运行 `manage.py run_ai_feedback --once` 处理当前队列。

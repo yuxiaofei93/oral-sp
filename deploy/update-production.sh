@@ -125,6 +125,11 @@ if ! sudo systemctl restart "$service_name"; then
     fail "The API service could not be restarted."
 fi
 
+if systemctl is-enabled --quiet oral-sp-ai-feedback.service; then
+    log "Restarting oral-sp-ai-feedback"
+    sudo systemctl restart oral-sp-ai-feedback.service
+fi
+
 log "Waiting for the API readiness check"
 attempt=1
 while [ "$attempt" -le 15 ]; do

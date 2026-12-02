@@ -94,9 +94,6 @@ def assignment_report(assignment) -> dict:
                 "review_revision": (
                     report["review"].revision if report and report["review"] else None
                 ),
-                "teacher_comment": (
-                    report["review"].comment if report and report["review"] else ""
-                ),
             }
         )
 
@@ -203,7 +200,6 @@ def assignment_csv(assignment, report: dict | None = None) -> str:
             "遗漏项",
             "错误项",
             "复核版本",
-            "教师评语",
         ]
     )
     for row in report["rows"]:
@@ -223,7 +219,6 @@ def assignment_csv(assignment, report: dict | None = None) -> str:
             "；".join(item["label"] for item in row["omissions"]),
             "；".join(item["label"] for item in row["errors"]),
             row["review_revision"],
-            row["teacher_comment"],
         ]
         writer.writerow([_safe_csv_cell(value) for value in values])
     return "\ufeff" + buffer.getvalue()

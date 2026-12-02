@@ -77,7 +77,10 @@ class ScoreResultAdmin(admin.ModelAdmin):
 @admin.register(TeacherReview)
 class TeacherReviewAdmin(admin.ModelAdmin):
     list_display = ("session", "revision", "reviewer", "final_score", "created_at")
-    readonly_fields = [field.name for field in TeacherReview._meta.fields]
+    exclude = ("comment",)
+    readonly_fields = [
+        field.name for field in TeacherReview._meta.fields if field.name != "comment"
+    ]
 
     def has_add_permission(self, request):
         return False

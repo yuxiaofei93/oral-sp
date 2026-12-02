@@ -385,6 +385,38 @@ class StageSubmission(models.Model):
         raise ValidationError("病例记录不可删除。")
 
 
+class AIFeedback(models.Model):
+    class Status(models.TextChoices):
+        QUEUED = "queued", "等待生成"
+        RUNNING = "running", "生成中"
+        READY = "ready", "已生成"
+        FAILED = "failed", "生成失败"
+
+    submission = models.OneToOneField(
+        StageSubmission, on_delete=models.CASCADE, related_name="ai_feedback"
+    )
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.QUEUED)
+    started_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    error_code = models.CharField(max_length=80, blank=True)
+    items = models.JSONField(default=list)
+    # Historical approvals are retained for existing records.
+    approved = models.JSONField(default=list)
+    review_revision = models.PositiveIntegerField(default=0)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="ai_feedback_reviews",
+    )
+    model_id = models.CharField(max_length=160, blank=True)
+    prompt_version = models.CharField(max_length=40, blank=True)
+    textbook_version = models.CharField(max_length=64, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["status", "created_at"])]
+
+
 class ModelCallStatus(models.TextChoices):
     SUCCEEDED = "succeeded", "成功"
     FAILED = "failed", "失败"
@@ -533,7 +565,7 @@ class TeacherReview(models.Model):
         related_name="simulation_reviews",
     )
     score_overrides = models.JSONField(default=dict)
-    comment = models.TextField(blank=True)
+    comment = models.TextField(blank=True)  # Historical reviews only.
     final_score = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     scored_maximum = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     maximum_score = models.DecimalField(max_digits=8, decimal_places=2, default=0)

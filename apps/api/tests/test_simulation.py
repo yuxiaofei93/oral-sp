@@ -1,5 +1,6 @@
 import json
 from datetime import timedelta
+from hashlib import sha256
 from io import StringIO
 
 import pytest
@@ -21,6 +22,7 @@ from modules.cases.models import (
     VersionStatus,
 )
 from modules.cases.services import create_case_with_draft, publish_draft, update_draft
+from modules.simulation.ai_feedback import process_next_feedback
 from modules.simulation.gateways import (
     FOLLOW_UP_ASK_ACTION,
     FOLLOW_UP_CLOSE_ACTION,
@@ -39,6 +41,7 @@ from modules.simulation.gateways import (
     RoutingResult,
 )
 from modules.simulation.models import (
+    AIFeedback,
     AssignmentStudent,
     InterviewEndEvent,
     InterviewStatus,
@@ -1506,6 +1509,182 @@ def complete_scored_session(*, session, student, correct: bool):
     )
 
 
+@pytest.fixture
+def ai_feedback_textbook(settings, tmp_path, monkeypatch):
+    settings.AI_FEEDBACK_ENABLED = True
+    settings.AI_TEXTBOOK_DIR = tmp_path
+    monkeypatch.setenv("LLM_PROVIDER", "openai_compatible")
+    monkeypatch.setenv("LLM_BASE_URL", "https://model.example.com")
+    monkeypatch.setenv("LLM_API_KEY", "test-only")
+    monkeypatch.setenv("LLM_MODEL", "test-model")
+    passage = {
+        "id": "sample-page",
+        "pdf_page": 30,
+        "print_page": 13,
+        "sections": [["慢性牙周炎"]],
+        "text": "应具体记录病程。检查结果要结合病史。",
+    }
+    raw = (json.dumps(passage, ensure_ascii=False) + "\n").encode()
+    (tmp_path / "passages.jsonl").write_bytes(raw)
+    (tmp_path / "manifest.json").write_text(json.dumps({
+        "title": "测试教材",
+        "schema_version": 1,
+        "data": {"passages.jsonl": {"records": 1, "sha256": sha256(raw).hexdigest()}},
+    }))
+    return passage
+
+
+@pytest.mark.django_db
+def test_ai_feedback_is_available_to_the_learner_before_score_release(
+    ai_feedback_textbook, monkeypatch
+):
+    teacher, student, assignment = make_exam_data()
+    unauthorized_teacher = make_user("other-ai-teacher", RoleCode.TEACHER)
+    unauthorized_student = make_user("other-ai-student", RoleCode.STUDENT)
+    session = start_session(assignment=assignment, student=student).session
+    client = APIClient()
+    client.force_authenticate(student)
+    complete_url = reverse("student-session-complete", kwargs={"session_id": session.id})
+    feedback_url = reverse("student-session-feedback", kwargs={"session_id": session.id})
+    ai_url = reverse("student-session-ai-feedback", kwargs={"session_id": session.id})
+    review_url = reverse("teacher-session-ai-feedback", kwargs={"session_id": session.id})
+    submission = {
+        "case_record": case_record_payload(correct=True),
+        "expected_revision": 0,
+        "confirm_interview_end": True,
+    }
+
+    def fake_model(self, *, messages, **options):
+        model_input = json.loads(messages[1]["content"])
+        assert "score.communication" not in messages[1]["content"]
+        assert "病程长" not in messages[1]["content"]
+        assert "牙龈疼痛标准病例" not in messages[1]["content"]
+        assert "turn:0" in model_input["evidence"]
+        assert "全口牙龈红肿" not in messages[1]["content"]
+        assert ai_feedback_textbook["id"] in model_input["textbook"]
+        return JsonCompletion(data={"items": [
+            {
+                "category": "reasoning",
+                "comment": "请追问具体病程。",
+                "evidence_ids": ["record:present_illness"],
+                "source_ids": [ai_feedback_textbook["id"]],
+                "needs_review": False,
+            },
+            {
+                "category": "record",
+                "comment": "请核查既往史。",
+                "evidence_ids": ["record:past_history"],
+                "source_ids": [],
+                "needs_review": True,
+            },
+        ]}, provider=self.provider, model="test-model", latency_ms=2)
+
+    monkeypatch.setattr(OpenAICompatibleJsonClient, "complete_json", fake_model)
+    assert client.post(complete_url, submission, format="json").status_code == 201
+    assert client.post(complete_url, submission, format="json").status_code == 200
+    assert AIFeedback.objects.count() == 1
+    assert client.get(ai_url).json() == {"status": "queued", "items": [], "error_code": ""}
+    assert client.get(feedback_url).status_code == 403
+    assert client.get(review_url).status_code == 403
+    assert process_next_feedback() == AIFeedback.Status.READY
+    assert process_next_feedback() is None
+
+    response = client.get(ai_url).json()
+    assert response["status"] == "ready"
+    assert [item["comment"] for item in response["items"]] == ["请追问具体病程。", "请核查既往史。"]
+    assert "excerpt" not in response["items"][0]["sources"][0]
+    assert response["items"][1]["needs_review"] is True
+    assert client.get(feedback_url).status_code == 403
+    assert client.post(ai_url, {}, format="json").json() == response
+
+    client.force_authenticate(unauthorized_student)
+    assert client.get(ai_url).status_code == 404
+    assert client.post(ai_url, {}, format="json").status_code == 404
+    client.force_authenticate(unauthorized_teacher)
+    assert client.get(review_url).status_code == 404
+    client.force_authenticate(teacher)
+    state = client.get(review_url).json()
+    assert state["items"][0]["sources"][0]["excerpt"] == ai_feedback_textbook["text"]
+    assert client.put(review_url, {}, format="json").status_code == 405
+    assert client.post(review_url, {}, format="json").status_code == 405
+    close_assignment(assignment=assignment)
+    release_url = reverse("teacher-assignment-release-feedback", kwargs={
+        "assignment_id": assignment.id,
+    })
+    assert client.post(release_url, {}, format="json").status_code == 200
+
+    client.force_authenticate(student)
+    assert client.get(ai_url).json() == response
+    official_feedback = client.get(feedback_url).json()
+    score = official_feedback["score"]
+    assert score["automatic_score"] == score["final_score"]
+    assert "ai_feedback" not in official_feedback
+
+
+@pytest.mark.django_db
+def test_existing_submission_without_ai_job_has_no_generation_entrypoint(settings):
+    teacher, student, assignment = make_exam_data()
+    session = start_session(assignment=assignment, student=student).session
+    settings.AI_FEEDBACK_ENABLED = False
+    complete_session(
+        session=session, student=student, case_record=case_record_payload(correct=True),
+        expected_revision=0, confirm_interview_end=True,
+    )
+    client = APIClient()
+    client.force_authenticate(student)
+    url = reverse("student-session-ai-feedback", kwargs={"session_id": session.id})
+    settings.AI_FEEDBACK_ENABLED = True
+    assert client.get(url).status_code == 204
+    assert client.post(url, {}, format="json").status_code == 409
+    assert not AIFeedback.objects.exists()
+    client.force_authenticate(teacher)
+    url = reverse("teacher-session-ai-feedback", kwargs={"session_id": session.id})
+    assert client.get(url).status_code == 204
+
+
+@pytest.mark.django_db
+def test_ai_feedback_rejects_fabricated_references_and_can_retry(ai_feedback_textbook, monkeypatch):
+    teacher, student, assignment = make_exam_data()
+    session = start_session(assignment=assignment, student=student).session
+    complete_session(
+        session=session, student=student, case_record=case_record_payload(correct=True),
+        expected_revision=0, confirm_interview_end=True,
+    )
+    client = APIClient()
+    client.force_authenticate(student)
+    url = reverse("student-session-ai-feedback", kwargs={"session_id": session.id})
+    assert client.get(url).json()["status"] == "queued"
+    item = {
+        "category": "reasoning",
+        "comment": "请核对证据后再下结论。",
+        "evidence_ids": ["turn:999"],
+        "source_ids": ["invented-source"],
+        "needs_review": False,
+    }
+
+    def fake_model(self, **options):
+        return JsonCompletion(
+            data={"items": [item]}, provider=self.provider, model="test-model", latency_ms=2
+        )
+
+    monkeypatch.setattr(OpenAICompatibleJsonClient, "complete_json", fake_model)
+    assert process_next_feedback() == AIFeedback.Status.FAILED
+    assert client.get(url).json()["error_code"] == "invalid_feedback"
+    item["evidence_ids"] = ["record:diagnosis"]
+    item["source_ids"] = [ai_feedback_textbook["id"]]
+
+    client.force_authenticate(teacher)
+    close_assignment(assignment=assignment)
+    release_url = reverse("teacher-assignment-release-feedback", kwargs={
+        "assignment_id": assignment.id,
+    })
+    assert client.post(release_url, {}, format="json").status_code == 200
+    client.force_authenticate(student)
+    assert client.post(url, {}, format="json").json()["status"] == "queued"
+    assert process_next_feedback() == AIFeedback.Status.READY
+    assert client.get(url).json()["items"][0]["evidence"][0]["label"] == "病历 · 诊断"
+
+
 @pytest.mark.django_db
 def test_rule_scoring_is_traceable_and_marks_non_rule_items_pending():
     _, student, assignment = make_exam_data(suffix="1")
@@ -1619,7 +1798,6 @@ def test_teacher_review_is_versioned_visible_after_release_and_then_frozen():
     client.force_authenticate(teacher)
     review_url = reverse("teacher-session-review", kwargs={"session_id": session.id})
     payload = {
-        "comment": "诊断方向正确，但表述依据还可更完整。",
         "scores": [
             {
                 "code": "score.final",
@@ -1636,10 +1814,13 @@ def test_teacher_review_is_versioned_visible_after_release_and_then_frozen():
     assert created.json()["provisional"] is True
     assert client.post(review_url, payload, format="json").status_code == 200
     assert TeacherReview.objects.filter(session=session).count() == 1
-    revised_comment = "诊断方向正确，请继续补充关键支持依据。"
+    revised_reason = "补充复核依据。"
+    revised_payload = {"scores": [
+        {**payload["scores"][0], "reason": revised_reason},
+    ]}
     revised = client.post(
         review_url,
-        {"comment": revised_comment, "scores": []},
+        revised_payload,
         format="json",
     )
     assert revised.status_code == 201
@@ -1647,7 +1828,7 @@ def test_teacher_review_is_versioned_visible_after_release_and_then_frozen():
     assert revised.json()["final_score"] == 7.0
     assert revised.json()["score_overrides"]["score.final"]["score"] == "2.00"
     first_review = TeacherReview.objects.get(session=session, revision=1)
-    first_review.comment = "试图覆盖历史"
+    first_review.score_overrides = {}
     with pytest.raises(ValidationError):
         first_review.save()
 
@@ -1683,18 +1864,18 @@ def test_teacher_review_is_versioned_visible_after_release_and_then_frozen():
     assert feedback.status_code == 200
     assert feedback.json()["score"]["automatic_score"] == 8.0
     assert feedback.json()["score"]["final_score"] == 7.0
-    assert feedback.json()["teacher_comment"] == revised_comment
+    assert "teacher_comment" not in feedback.json()
     final_feedback = next(
         item for item in feedback.json()["scoring_items"] if item["code"] == "score.final"
     )
     assert final_feedback["effective_score"] == 2.0
     assert final_feedback["effective_decision"] == ScoreDecision.PARTIAL
-    assert final_feedback["adjustment_reason"] == payload["scores"][0]["reason"]
+    assert "adjustment_reason" not in final_feedback
 
     client.force_authenticate(teacher)
     frozen = client.post(
         review_url,
-        {"comment": "尝试发布后修改", "scores": []},
+        payload,
         format="json",
     )
     assert frozen.status_code == 409
@@ -1708,20 +1889,20 @@ def test_teacher_review_rejects_active_session_invalid_scores_and_unauthorized_u
     review_url = reverse("teacher-session-review", kwargs={"session_id": session.id})
     client = APIClient()
     client.force_authenticate(teacher)
-    active = client.post(review_url, {"comment": "过早复核", "scores": []}, format="json")
+    valid_scores = {"scores": [{"code": "score.final", "score": "2.00", "reason": "复核依据"}]}
+    active = client.post(review_url, valid_scores, format="json")
     assert active.status_code == 409
 
     complete_scored_session(session=session, student=student, correct=True)
     missing_reason = client.post(
         review_url,
-        {"comment": "", "scores": [{"code": "score.final", "score": "2.00", "reason": ""}]},
+        {"scores": [{"code": "score.final", "score": "2.00", "reason": ""}]},
         format="json",
     )
     assert missing_reason.status_code == 400
     invalid_score = client.post(
         review_url,
         {
-            "comment": "",
             "scores": [
                 {"code": "score.final", "score": "4.00", "reason": "超过满分"}
             ],
@@ -1733,12 +1914,12 @@ def test_teacher_review_rejects_active_session_invalid_scores_and_unauthorized_u
     outsider = make_user("13999999996", RoleCode.TEACHER)
     client.force_authenticate(outsider)
     assert (
-        client.post(review_url, {"comment": "越权", "scores": []}, format="json").status_code
+        client.post(review_url, valid_scores, format="json").status_code
         == 404
     )
     client.force_authenticate(student)
     assert (
-        client.post(review_url, {"comment": "越权", "scores": []}, format="json").status_code
+        client.post(review_url, valid_scores, format="json").status_code
         == 403
     )
 
@@ -1755,7 +1936,6 @@ def test_assignment_statistics_and_csv_export_use_latest_review_safely():
     client.post(
         reverse("teacher-session-review", kwargs={"session_id": session.id}),
         {
-            "comment": "+需要重点复习诊断依据",
             "scores": [
                 {
                     "code": "score.final",
@@ -1792,7 +1972,7 @@ def test_assignment_statistics_and_csv_export_use_latest_review_safely():
     assert "学生姓名,邮箱,作答状态" in csv_text
     assert "'=SUM(1,1)" in csv_text
     assert student.email in csv_text
-    assert "'+需要重点复习诊断依据" in csv_text
+    assert "教师评语" not in csv_text
     assert ",0.0,2.0,8.0,9.0,是," in csv_text
 
     outsider = make_user("13999999997", RoleCode.TEACHER)
@@ -1826,8 +2006,7 @@ def test_retention_command_previews_then_deletes_only_safe_expired_data():
     create_teacher_review(
         session=completed,
         reviewer=teacher,
-        comment="清理测试评语",
-        scores=[],
+        scores=[{"code": "score.final", "score": "2.00", "reason": "复核记录"}],
     )
     now = timezone.now()
     type(assignment).objects.filter(pk=assignment.pk).update(deadline_at=now - timedelta(seconds=1))

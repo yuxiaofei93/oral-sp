@@ -3,6 +3,7 @@ from rest_framework import serializers
 from modules.cases.models import CaseVersion, PhysicalExam, VersionStatus
 from modules.teaching.models import ClassGroup
 
+from .ai_feedback import ai_feedback_state
 from .models import (
     CaseAssignment,
     Message,
@@ -303,7 +304,6 @@ class FeedbackSerializer(serializers.Serializer):
     omissions = serializers.ListField(child=serializers.DictField())
     errors = serializers.ListField(child=serializers.DictField())
     feedback_summary = serializers.CharField()
-    teacher_comment = serializers.CharField(allow_blank=True)
     physical_exam_result = serializers.DictField(allow_null=True, required=False)
 
 
@@ -438,7 +438,6 @@ class TeacherReviewSerializer(serializers.ModelSerializer):
             "reviewer_id",
             "reviewer_name",
             "score_overrides",
-            "comment",
             "final_score",
             "scored_maximum",
             "maximum_score",
@@ -459,13 +458,7 @@ class TeacherReviewScoreInputSerializer(serializers.Serializer):
 
 
 class TeacherReviewCreateSerializer(serializers.Serializer):
-    comment = serializers.CharField(
-        max_length=4000,
-        allow_blank=True,
-        required=False,
-        default="",
-    )
-    scores = TeacherReviewScoreInputSerializer(many=True, required=False, default=list)
+    scores = TeacherReviewScoreInputSerializer(many=True, allow_empty=False)
 
 
 class TeacherResponseRowSerializer(serializers.Serializer):
@@ -513,6 +506,7 @@ class TeacherSessionRecordSerializer(SessionSerializer):
     latest_review = serializers.SerializerMethodField()
     standard_diagnoses = serializers.SerializerMethodField()
     standard_tests = serializers.SerializerMethodField()
+    ai_feedback = serializers.SerializerMethodField()
 
     class Meta(SessionSerializer.Meta):
         fields = [
@@ -524,7 +518,11 @@ class TeacherSessionRecordSerializer(SessionSerializer):
             "latest_review",
             "standard_diagnoses",
             "standard_tests",
+            "ai_feedback",
         ]
+
+    def get_ai_feedback(self, session):
+        return ai_feedback_state(session, teacher=True)
 
     def get_assessment(self, session):
         try:

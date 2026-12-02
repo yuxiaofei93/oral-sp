@@ -12,6 +12,7 @@ import {
 } from '../api/client'
 import { ConsultationConversation } from '../ConsultationConversation'
 import { PhysicalExamDialog } from '../PhysicalExamDialog'
+import { AIFeedbackPanel } from '../AIFeedbackPanel'
 
 const attemptNames = {
   not_started: '未开始',
@@ -68,7 +69,6 @@ export function TeacherResponses({
   const [error, setError] = useState('')
   const [reviewScores, setReviewScores] = useState<Record<string, string>>({})
   const [reviewReasons, setReviewReasons] = useState<Record<string, string>>({})
-  const [teacherComment, setTeacherComment] = useState('')
   const [physicalExamOpen, setPhysicalExamOpen] = useState(false)
 
   useEffect(() => {
@@ -89,7 +89,6 @@ export function TeacherResponses({
     })
     setReviewScores(scores)
     setReviewReasons(reasons)
-    setTeacherComment(nextRecord.latest_review?.comment ?? '')
   }
 
   async function submitReview(event: FormEvent) {
@@ -110,10 +109,14 @@ export function TeacherResponses({
       }
       scores.push({ code: item.code, score: parsedValue, reason })
     }
+    if (scores.length === 0) {
+      setError('请至少调整一个评分项。')
+      return
+    }
     setSavingReview(true)
     setError('')
     try {
-      await saveTeacherReview(record.id, { comment: teacherComment, scores })
+      await saveTeacherReview(record.id, { scores })
       const [nextRecord, nextRows] = await Promise.all([
         getTeacherSessionRecord(record.id),
         listTeacherResponses(assignment.id),
@@ -178,12 +181,13 @@ export function TeacherResponses({
           </div>
         </section>
 
-        {record.assessment && record.status !== 'active' && (
+        {record.ai_feedback && <AIFeedbackPanel key={record.id} sessionId={record.id} initial={record.ai_feedback} teacher />}
+        {record.assessment && record.assessment.scoring_items.length > 0 && record.status !== 'active' && (
           <section className="record-section teacher-review">
-            <h3 id="teacher-comment-heading">教师评语</h3>
+            <h3>成绩复核</h3>
             {record.latest_review && <p>当前为第 {record.latest_review.revision} 版复核，由 {record.latest_review.reviewer_name} 于 {new Date(record.latest_review.created_at).toLocaleString()} 保存。</p>}
             {assignment.feedback_released_at ? (
-              <p className="review-frozen">反馈已发布，复核成绩和评语已经冻结。</p>
+              <p className="review-frozen">成绩已发布，复核记录已冻结。</p>
             ) : (
               <form onSubmit={submitReview}>
                 <div className="review-score-grid">
@@ -212,7 +216,6 @@ export function TeacherResponses({
                     </article>
                   ))}
                 </div>
-                <textarea aria-labelledby="teacher-comment-heading" rows={4} value={teacherComment} onChange={(event) => setTeacherComment(event.target.value)} placeholder="反馈发布后学员可见" />
                 <button className="button" type="submit" disabled={savingReview}>{savingReview ? '保存中…' : '保存复核版本'}</button>
               </form>
             )}

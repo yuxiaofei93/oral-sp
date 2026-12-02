@@ -3,6 +3,10 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+AI_TEXTBOOK_DIR = Path(os.getenv(
+    "AI_TEXTBOOK_DIR", BASE_DIR.parent.parent / "var" / "textbook"
+))
+AI_FEEDBACK_ENABLED = os.getenv("AI_FEEDBACK_ENABLED", "false").lower() == "true"
 
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "unsafe-local-development-key")
 DEBUG = os.getenv("DJANGO_DEBUG", "true").lower() == "true"

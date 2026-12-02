@@ -18,6 +18,7 @@ import { navigate, PageNotFound, pageUrl, usePagePath, useNavigationSave } from 
 import { PatientPortrait, hasPatientPortrait } from '../PatientPortrait'
 import { ConsultationConversation, ConversationTime, MessageAvatar, MessageTime } from '../ConsultationConversation'
 import { PhysicalExamDialog } from '../PhysicalExamDialog'
+import { AIFeedbackPanel } from '../AIFeedbackPanel'
 
 const attemptNames = {
   not_started: '未开始',
@@ -111,7 +112,11 @@ function recordNumber(sessionId: string) {
   return String(10_000_000 + (hash % 90_000_000))
 }
 
-function Workbench({ initialSession, onExit }: { initialSession: SimulationSession; onExit: () => void }) {
+function Workbench({ initialSession, feedbackReleased, onExit }: {
+  initialSession: SimulationSession
+  feedbackReleased: boolean
+  onExit: () => void
+}) {
   const initialCaseDraft = fromApiCaseDraft(initialSession.case_record ?? initialSession.case_draft)
   const [session, setSession] = useState(initialSession)
   const [remaining, setRemaining] = useState(initialSession.remaining_seconds)
@@ -123,10 +128,10 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
   const [saveError, setSaveError] = useState('')
   const [blankFields, setBlankFields] = useState<string[] | null>(null)
   const [feedback, setFeedback] = useState<SessionFeedback | null>(null)
+  const [feedbackError, setFeedbackError] = useState('')
   const [physicalExamOpen, setPhysicalExamOpen] = useState(false)
   const [questionBusy, setQuestionBusy] = useState(false)
   const [completionBusy, setCompletionBusy] = useState(false)
-  const [feedbackBusy, setFeedbackBusy] = useState(false)
   const [error, setError] = useState('')
   const conversationRef = useRef<HTMLDivElement>(null)
   const questionInputRef = useRef<HTMLInputElement>(null)
@@ -156,6 +161,19 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
     if (remaining !== 0 || session.status !== 'active') return
     void refreshSession().catch(() => setError('无法同步提交状态，请刷新页面。'))
   }, [remaining, session.status])
+
+  useEffect(() => {
+    if (!feedbackReleased || session.status === 'active') return
+    let cancelled = false
+    getSessionFeedback(session.id).then((result) => {
+      if (!cancelled) setFeedback(result)
+    }).catch((requestError: unknown) => {
+      if (!cancelled) {
+        setFeedbackError(requestError instanceof ApiError ? requestError.message : '成绩和标准答案加载失败。')
+      }
+    })
+    return () => { cancelled = true }
+  }, [feedbackReleased, session.id, session.status])
 
   useEffect(() => {
     const conversation = conversationRef.current
@@ -324,21 +342,13 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
       .map(([, label]) => label))
   }
 
-  async function loadFeedback() {
-    setFeedbackBusy(true)
-    setError('')
-    try {
-      setFeedback(await getSessionFeedback(session.id))
-    } catch (requestError: unknown) {
-      setError(requestError instanceof ApiError ? requestError.message : '反馈加载失败。')
-    } finally {
-      setFeedbackBusy(false)
-    }
-  }
-
   const patientName = session.patient_name || '标准化患者'
   const portraitId = hasPatientPortrait(session.patient_avatar_asset_id) ? session.patient_avatar_asset_id : undefined
   const availablePhysicalExam = session.physical_exam_result ?? feedback?.physical_exam_result ?? null
+  const hasPublishedResults = feedback && [
+    feedback.scoring_items, feedback.standard_diagnoses, feedback.standard_tests,
+    feedback.omissions, feedback.errors,
+  ].some((items) => items.length > 0)
   const caseEditable = session.status === 'active' && !completionBusy
   const interviewEnded = session.interview_status === 'ended'
   const specialtyExamText = session.case_record?.specialty_exam || availablePhysicalExam?.findings_text || ''
@@ -568,6 +578,11 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
                 <div className={`case-record-section__readonly ${specialtyExamText ? '' : 'is-empty'}`}>
                   {specialtyExamText || '尚未进行专科检查，完成体格检查后将自动带入文字结果。'}
                 </div>
+                {availablePhysicalExam?.access_reason === 'feedback' && (
+                  <button className="text-button" type="button" onClick={() => setPhysicalExamOpen(true)}>
+                    查看标准体格检查资料
+                  </button>
+                )}
               </section>
 
               <section className="case-record-section" aria-labelledby="case-section-diagnosis">
@@ -628,15 +643,11 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
           </aside>
       </div>
 
-      {session.status !== 'active' && (
-        <section className="feedback-card">
-          <h3>{session.status === 'completed' ? '已提交' : '本次练习已超时'}</h3>
-          {!feedback ? (
-            <button className="button button--secondary" type="button" onClick={loadFeedback} disabled={feedbackBusy}>
-              查看教师已发布反馈
-            </button>
-          ) : (
-            <div className="feedback-content">
+      {feedbackError && <p className="form-error" role="alert">{feedbackError}</p>}
+      {feedback && hasPublishedResults && (
+        <section className="feedback-content" aria-label="已发布成绩与标准答案">
+          {feedback.scoring_items.length > 0 && (
+            <>
               <div className="feedback-score">
                 <strong>{feedback.score.final_score}</strong>
                 <span>/ {feedback.score.scored_maximum} 当前得分</span>
@@ -644,33 +655,29 @@ function Workbench({ initialSession, onExit }: { initialSession: SimulationSessi
                 {feedback.score.provisional && <small>总分 {feedback.score.maximum_score}，仍有待评价项</small>}
               </div>
               <p>{feedback.feedback_summary}</p>
-              {feedback.physical_exam_result && (
-                <button className="button button--secondary" type="button" onClick={() => setPhysicalExamOpen(true)}>
-                  查看标准体格检查资料
-                </button>
-              )}
               <h4>分项得分</h4>
               <div className="feedback-items">
                 {feedback.scoring_items.map((item) => (
                   <article key={item.code}>
                     <div><strong>{item.label}</strong><span>{item.effective_score === null ? '待评价' : `${item.effective_score} / ${item.max_score}`}</span></div>
-                    {item.adjustment_reason && <small>教师复核：{item.adjustment_reason}</small>}
                     <p>{formatFeedbackReason(item.reason)}</p>
                     {item.evidence_excerpt && <small>证据：{item.evidence_excerpt.replace(/^学生：/, '学员：')}</small>}
                     {item.standard_answer && <small>标准答案：{item.standard_answer}</small>}
                   </article>
                 ))}
               </div>
-              {feedback.omissions.length > 0 && <><h4>遗漏项</h4>{feedback.omissions.map((item) => <p key={item.code}>{item.label}：{formatFeedbackReason(item.reason)}</p>)}</>}
-              {feedback.errors.length > 0 && <><h4>需关注的错误项</h4>{feedback.errors.map((item) => <p key={item.code}>{item.label}：{formatFeedbackReason(item.reason)}</p>)}</>}
-              <h4>标准诊断</h4>
-              {feedback.standard_diagnoses.map((diagnosis) => <p key={`${diagnosis.type}-${diagnosis.name}`}>{diagnosis.name}</p>)}
-              <h4>标准检查</h4>
-              {feedback.standard_tests.map((test) => <p key={test.code}>{test.name}：{test.result}</p>)}
-              {feedback.teacher_comment && <><h4>教师评语</h4><p>{feedback.teacher_comment}</p></>}
-            </div>
+            </>
           )}
+          {feedback.omissions.length > 0 && <><h4>遗漏项</h4>{feedback.omissions.map((item) => <p key={item.code}>{item.label}：{formatFeedbackReason(item.reason)}</p>)}</>}
+          {feedback.errors.length > 0 && <><h4>需关注的错误项</h4>{feedback.errors.map((item) => <p key={item.code}>{item.label}：{formatFeedbackReason(item.reason)}</p>)}</>}
+          {feedback.standard_diagnoses.length > 0 && <h4>标准诊断</h4>}
+          {feedback.standard_diagnoses.map((diagnosis) => <p key={`${diagnosis.type}-${diagnosis.name}`}>{diagnosis.name}</p>)}
+          {feedback.standard_tests.length > 0 && <h4>标准检查</h4>}
+          {feedback.standard_tests.map((test) => <p key={test.code}>{test.name}：{test.result}</p>)}
         </section>
+      )}
+      {session.status === 'completed' && (
+        <AIFeedbackPanel key={session.id} sessionId={session.id} />
       )}
       {blankFields && session.status === 'active' && (
         <div className="case-submit-dialog__backdrop">
@@ -789,7 +796,16 @@ export function StudentAssignments() {
   }
 
   if (session && session.id === sessionId) {
-    return <Workbench initialSession={session} onExit={() => { navigate(pageUrl('student', 'assignments')); setSession(null); void loadAssignments() }} />
+    const feedbackReleased = Boolean(assignments.find(
+      (assignment) => assignment.id === session.assignment_id,
+    )?.feedback_released_at)
+    return (
+      <Workbench
+        initialSession={session}
+        feedbackReleased={feedbackReleased}
+        onExit={() => { navigate(pageUrl('student', 'assignments')); setSession(null); void loadAssignments() }}
+      />
+    )
   }
 
   if (sessionId) return <section className="student-workspace"><button className="text-button" onClick={() => navigate(pageUrl('student', 'assignments'))}>← 返回问诊任务</button><p>{error || '正在加载问诊记录…'}</p></section>

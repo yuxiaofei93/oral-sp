@@ -271,12 +271,33 @@ export type SessionFeedback = {
     interpretation: string
   }>
   score: AssessmentScore
-  scoring_items: ScoreResult[]
+  scoring_items: Array<Omit<ScoreResult, 'adjustment_reason'>>
   omissions: FeedbackIssue[]
   errors: FeedbackIssue[]
   feedback_summary: string
-  teacher_comment: string
   physical_exam_result: PhysicalExamResult | null
+}
+
+export type AIFeedbackItem = {
+  category: 'strength' | 'interview' | 'record' | 'reasoning'
+  comment: string
+  needs_review: boolean
+  evidence: Array<{ id?: string; label: string; excerpt: string }>
+  sources: Array<{
+    id: string
+    title: string
+    sections: string[][]
+    print_page: number
+    pdf_page: number
+    excerpt?: string
+    table_or_figure?: boolean
+  }>
+}
+
+export type AIFeedbackState = {
+  status: 'disabled' | 'queued' | 'running' | 'failed' | 'ready'
+  items: AIFeedbackItem[]
+  error_code: string
 }
 
 export type AssessmentScore = {
@@ -370,7 +391,6 @@ export type TeacherReview = {
   reviewer_id: string
   reviewer_name: string
   score_overrides: Record<string, { score: string | null; reason: string }>
-  comment: string
   final_score: number
   scored_maximum: number
   maximum_score: number
@@ -384,6 +404,7 @@ export type TeacherSessionRecord = SimulationSession & {
   student_email: string
   assessment: SessionAssessment | null
   latest_review: TeacherReview | null
+  ai_feedback?: AIFeedbackState | null
   standard_diagnoses: SessionFeedback['standard_diagnoses']
   standard_tests: SessionFeedback['standard_tests']
 }
@@ -934,9 +955,26 @@ export async function getTeacherSessionRecord(sessionId: string): Promise<Teache
 export function saveTeacherReview(
   sessionId: string,
   payload: {
-    comment: string
     scores: Array<{ code: string; score: number | null; reason: string }>
   },
 ): Promise<TeacherReview> {
   return mutate('POST', `/oral-sp/api/teacher/sessions/${sessionId}/reviews/`, payload)
+}
+
+export async function getTeacherAIFeedback(sessionId: string): Promise<AIFeedbackState | null> {
+  const response = await fetch(`/oral-sp/api/teacher/sessions/${sessionId}/ai-feedback/`, {
+    credentials: 'same-origin',
+  })
+  return (await parseResponse<AIFeedbackState>(response)) ?? null
+}
+
+export async function getStudentAIFeedback(sessionId: string): Promise<AIFeedbackState | null> {
+  const response = await fetch(`/oral-sp/api/student/sessions/${sessionId}/ai-feedback/`, {
+    credentials: 'same-origin',
+  })
+  return (await parseResponse<AIFeedbackState>(response)) ?? null
+}
+
+export function retryStudentAIFeedback(sessionId: string): Promise<AIFeedbackState> {
+  return mutate('POST', `/oral-sp/api/student/sessions/${sessionId}/ai-feedback/`, {})
 }

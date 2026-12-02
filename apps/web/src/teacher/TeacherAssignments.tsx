@@ -97,7 +97,7 @@ export function TeacherAssignments() {
   }
 
   async function releaseFeedback(assignment: TeacherAssignment) {
-    if (!globalThis.confirm('发布后学员将看到成绩、评语和标准答案，教师复核也会冻结。确定统一发布反馈吗？')) return
+    if (!globalThis.confirm('发布后学员将看到成绩和标准答案，成绩复核将冻结。确定统一发布吗？')) return
     setLoading(true)
     setError('')
     try {

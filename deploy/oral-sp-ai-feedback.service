@@ -1,0 +1,25 @@
+[Unit]
+Description=Oral SP AI teaching feedback worker
+Wants=network-online.target
+After=network-online.target oral-sp-api.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/home/nick/oral-sp/apps/api
+EnvironmentFile=/home/nick/oral-sp/.env.production
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/nick/oral-sp/.venv/bin/python manage.py run_ai_feedback
+Restart=on-failure
+RestartSec=3
+UMask=0027
+PrivateTmp=true
+ProtectHome=read-only
+ProtectSystem=strict
+ReadWritePaths=/home/nick/oral-sp/var
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

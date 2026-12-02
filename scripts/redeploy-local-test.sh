@@ -49,6 +49,19 @@ stop_service() {
     rm -f "$pid_file"
 }
 
+stop_feedback_worker() {
+    pid_file="$runtime_dir/ai-feedback.pid"
+    if [ ! -f "$pid_file" ]; then
+        return
+    fi
+    read -r pid < "$pid_file"
+    command_line=$(ps -p "$pid" -o command= 2>/dev/null || true)
+    case "$command_line" in
+        *'apps/api/manage.py run_ai_feedback'*) kill "$pid" 2>/dev/null || true ;;
+    esac
+    rm -f "$pid_file"
+}
+
 wait_for_port_to_close() {
     port=$1
     attempts=0
@@ -108,11 +121,13 @@ fi
 stop_service student 5173
 stop_service teacher 5174
 stop_service api 8000
+stop_feedback_worker
 for port in 8000 5173 5174; do
     wait_for_port_to_close "$port"
 done
 
 start_service api "$python" apps/api/manage.py runserver 127.0.0.1:8000 --noreload
+start_service ai-feedback "$python" apps/api/manage.py run_ai_feedback
 start_service student "$node" apps/web/node_modules/vite/bin/vite.js apps/web --config apps/web/vite.config.ts --mode student --host 127.0.0.1 --port 5173 --strictPort
 start_service teacher "$node" apps/web/node_modules/vite/bin/vite.js apps/web --config apps/web/vite.config.ts --mode teacher --host 127.0.0.1 --port 5174 --strictPort
 
