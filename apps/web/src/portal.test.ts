@@ -27,4 +27,12 @@ describe('portal configuration', () => {
     expect(portalHome('student', location)).toBe('http://localhost:5173/oral-sp/student/')
     expect(portalHome('teacher', location)).toBe('http://localhost:5174/oral-sp/teacher/')
   })
+
+  it('keeps the LAN host when switching between development portal ports', () => {
+    const student = { href: 'http://192.168.1.10:5173/oral-sp/student/' } as Location
+    const teacher = { href: 'http://192.168.1.10:5174/oral-sp/teacher/' } as Location
+
+    expect(portalHome('teacher', student)).toBe('http://192.168.1.10:5174/oral-sp/teacher/')
+    expect(portalHome('student', teacher)).toBe('http://192.168.1.10:5173/oral-sp/student/')
+  })
 })

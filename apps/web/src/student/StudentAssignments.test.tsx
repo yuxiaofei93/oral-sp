@@ -38,9 +38,11 @@ describe('StudentAssignments', () => {
   afterEach(() => {
     cleanup()
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
 
-  it('starts an assigned exam and records an idempotent patient question', async () => {
+  it('starts an assigned exam and sends a retryable question over LAN HTTP', async () => {
+    vi.stubGlobal('crypto', { getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto) })
     const sessionWithPortrait = { ...session, patient_avatar_asset_id: 'portrait-middle-aged-female-1' }
     const questionRequests: Array<{ content: string; client_message_id: string }> = []
     let resolvePatientQuestion: ((response: Response) => void) | undefined
@@ -75,7 +77,7 @@ describe('StudentAssignments', () => {
       }
       if (url.endsWith('/session-1/messages/')) {
         const body = JSON.parse(String(init?.body))
-        expect(body.client_message_id).toMatch(/^question_[a-f0-9]+$/)
+        expect(body.client_message_id).toMatch(/^question_[a-f0-9]{32}$/)
         questionRequests.push(body)
         return new Promise<Response>((resolve) => {
           resolvePatientQuestion = resolve

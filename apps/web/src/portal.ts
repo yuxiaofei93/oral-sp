@@ -40,7 +40,9 @@ export function portalHome(portal: Portal, location: Location = window.location)
   url.pathname = `/oral-sp/${portal}/`
   url.search = ''
   url.hash = ''
-  if (['localhost', '127.0.0.1'].includes(url.hostname)) {
+  const isLocalHost = ['localhost', '127.0.0.1'].includes(url.hostname)
+  const isDevPortal = import.meta.env.DEV && [DEFAULT_STUDENT_PORT, DEFAULT_TEACHER_PORT].includes(url.port)
+  if (isLocalHost || isDevPortal) {
     url.port = portal === 'student' ? DEFAULT_STUDENT_PORT : DEFAULT_TEACHER_PORT
   }
   return url.toString()

@@ -18,6 +18,16 @@ make web-install
 
 需要测试管理员时，在 `.env` 中设置 `LOCAL_TEST_ADMIN_PASSWORD` 后重新运行启动脚本。运行 `./scripts/local-test-info.sh` 可查看入口和测试账号。
 
+### 让同一局域网的设备访问
+
+将下列地址换成运行服务的电脑的局域网 IPv4 地址，再执行启动脚本。
+
+```sh
+LOCAL_TEST_LAN_IP=192.168.1.10 ./scripts/redeploy-local-test.sh
+```
+
+另一台设备可打开脚本显示的学生端和教师端地址，用现有测试账号登录。各设备独立登录，同一账号的练习记录保存在同一份本地数据库里。体验结束后，运行 `./scripts/redeploy-local-test.sh` 即可恢复仅本机访问。
+
 ## 本地配置与日志
 
 - SQLite 数据库默认在 `apps/api/var/db.sqlite3`，私有附件默认在 `apps/api/var/private-media/`。

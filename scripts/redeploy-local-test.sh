@@ -19,6 +19,31 @@ if [ ! -x "$python" ] || ! command -v "$node" >/dev/null ||
     exit 1
 fi
 
+web_host=127.0.0.1
+lan_ip=${LOCAL_TEST_LAN_IP:-}
+if [ -n "$lan_ip" ]; then
+    if ! "$python" - "$lan_ip" <<'PY'
+import ipaddress
+import socket
+import sys
+
+try:
+    address = ipaddress.IPv4Address(sys.argv[1])
+    if address.is_loopback or address.is_unspecified:
+        raise ValueError
+    with socket.socket() as listener:
+        listener.bind((str(address), 0))
+except (ValueError, OSError):
+    sys.exit(1)
+PY
+    then
+        echo 'LOCAL_TEST_LAN_IP 必须是本机网卡的局域网 IPv4 地址。' >&2
+        exit 1
+    fi
+    web_host=0.0.0.0
+    export DJANGO_ALLOWED_HOSTS="${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1},$lan_ip"
+fi
+
 runtime_dir="$project_root/var/local-test"
 mkdir -p "$runtime_dir"
 if ! mkdir "$runtime_dir/redeploy.lock" 2>/dev/null; then
@@ -128,15 +153,23 @@ done
 
 start_service api "$python" apps/api/manage.py runserver 127.0.0.1:8000 --noreload
 start_service ai-feedback "$python" apps/api/manage.py run_ai_feedback
-start_service student "$node" apps/web/node_modules/vite/bin/vite.js apps/web --config apps/web/vite.config.ts --mode student --host 127.0.0.1 --port 5173 --strictPort
-start_service teacher "$node" apps/web/node_modules/vite/bin/vite.js apps/web --config apps/web/vite.config.ts --mode teacher --host 127.0.0.1 --port 5174 --strictPort
+start_service student "$node" apps/web/node_modules/vite/bin/vite.js apps/web --config apps/web/vite.config.ts --mode student --host "$web_host" --port 5173 --strictPort
+start_service teacher "$node" apps/web/node_modules/vite/bin/vite.js apps/web --config apps/web/vite.config.ts --mode teacher --host "$web_host" --port 5174 --strictPort
 
 wait_for_http api http://127.0.0.1:8000/api/health/ready/
 wait_for_http student http://127.0.0.1:5173/oral-sp/student/
 wait_for_http student http://127.0.0.1:5173/oral-sp/api/health/ready/
 wait_for_http teacher http://127.0.0.1:5174/oral-sp/teacher/
 wait_for_http teacher http://127.0.0.1:5174/oral-sp/api/health/ready/
+if [ -n "$lan_ip" ]; then
+    wait_for_http student "http://$lan_ip:5173/oral-sp/api/health/ready/"
+    wait_for_http teacher "http://$lan_ip:5174/oral-sp/api/health/ready/"
+fi
 
 started_pids=
 printf '\n本地测试环境已就绪。日志目录 %s\n\n' "$runtime_dir"
 "$project_root/scripts/local-test-info.sh"
+if [ -n "$lan_ip" ]; then
+    printf '\n局域网学生端  http://%s:5173/oral-sp/student/\n' "$lan_ip"
+    printf '局域网教师端  http://%s:5174/oral-sp/teacher/\n' "$lan_ip"
+fi

@@ -68,7 +68,9 @@ function formatTime(seconds: number) {
 }
 
 function requestId() {
-  return `question_${globalThis.crypto.randomUUID().replaceAll('-', '')}`
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16))
+  const id = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return `question_${id}`
 }
 
 function fromApiCaseDraft(source?: Partial<StudentCaseDraft> | null): CaseDraft {
@@ -301,15 +303,15 @@ function Workbench({ initialSession, feedbackReleased, onExit }: {
     event.preventDefault()
     const content = question.trim()
     if (!content || questionBusy || completionBusy) return
-    const outgoing =
-      pendingQuestion?.content === content
-        ? pendingQuestion
-        : { content, id: requestId(), sentAt: new Date().toISOString() }
-    setPendingQuestion(outgoing)
-    setQuestion('')
-    setQuestionBusy(true)
     setError('')
     try {
+      const outgoing =
+        pendingQuestion?.content === content
+          ? pendingQuestion
+          : { content, id: requestId(), sentAt: new Date().toISOString() }
+      setPendingQuestion(outgoing)
+      setQuestion('')
+      setQuestionBusy(true)
       const exchange = await askPatient(session.id, {
         content: outgoing.content,
         client_message_id: outgoing.id,
@@ -325,7 +327,7 @@ function Workbench({ initialSession, feedbackReleased, onExit }: {
       setError(
         requestError instanceof ApiError
           ? `${requestError.message} 再次发送会安全重试同一条问题。`
-          : '患者暂时没有回答，请稍后重试。',
+          : '问题发送失败，请稍后重试。',
       )
     } finally {
       setQuestionBusy(false)
