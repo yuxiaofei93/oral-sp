@@ -1595,11 +1595,10 @@ def test_ai_feedback_is_available_to_the_learner_before_score_release(
     assert "excerpt" not in response["items"][0]["sources"][0]
     assert response["items"][1]["needs_review"] is True
     assert client.get(feedback_url).status_code == 403
-    assert client.post(ai_url, {}, format="json").json() == response
+    assert client.post(ai_url, {}, format="json").status_code == 405
 
     client.force_authenticate(unauthorized_student)
     assert client.get(ai_url).status_code == 404
-    assert client.post(ai_url, {}, format="json").status_code == 404
     client.force_authenticate(unauthorized_teacher)
     assert client.get(review_url).status_code == 404
     client.force_authenticate(teacher)
@@ -1635,7 +1634,7 @@ def test_existing_submission_without_ai_job_has_no_generation_entrypoint(setting
     url = reverse("student-session-ai-feedback", kwargs={"session_id": session.id})
     settings.AI_FEEDBACK_ENABLED = True
     assert client.get(url).status_code == 204
-    assert client.post(url, {}, format="json").status_code == 409
+    assert client.post(url, {}, format="json").status_code == 405
     assert not AIFeedback.objects.exists()
     client.force_authenticate(teacher)
     url = reverse("teacher-session-ai-feedback", kwargs={"session_id": session.id})
@@ -1643,8 +1642,11 @@ def test_existing_submission_without_ai_job_has_no_generation_entrypoint(setting
 
 
 @pytest.mark.django_db
-def test_ai_feedback_rejects_fabricated_references_and_can_retry(ai_feedback_textbook, monkeypatch):
-    teacher, student, assignment = make_exam_data()
+@pytest.mark.parametrize("outcome", ["corrected", "partial", "failed"])
+def test_ai_feedback_automatically_retries_invalid_references(
+    ai_feedback_textbook, monkeypatch, caplog, outcome,
+):
+    _, student, assignment = make_exam_data()
     session = start_session(assignment=assignment, student=student).session
     complete_session(
         session=session, student=student, case_record=case_record_payload(correct=True),
@@ -1654,35 +1656,52 @@ def test_ai_feedback_rejects_fabricated_references_and_can_retry(ai_feedback_tex
     client.force_authenticate(student)
     url = reverse("student-session-ai-feedback", kwargs={"session_id": session.id})
     assert client.get(url).json()["status"] == "queued"
-    item = {
+    invalid_item = {
         "category": "reasoning",
-        "comment": "请核对证据后再下结论。",
+        "comment": "引用无效的评语",
         "evidence_ids": ["turn:999"],
         "source_ids": ["invented-source"],
         "needs_review": False,
     }
+    valid_item = {
+        **invalid_item,
+        "comment": "请核对已有的诊断依据。",
+        "evidence_ids": ["record:diagnosis"],
+        "source_ids": [ai_feedback_textbook["id"]],
+    }
+    attempts = []
 
     def fake_model(self, **options):
+        attempts.append(client.get(url).json()["status"])
+        items = [invalid_item]
+        if len(attempts) == 2:
+            instructions = options["messages"][0]["content"]
+            assert "evidence_ids includes an ID not in the supplied keys" in instructions
+            assert '"record:diagnosis"' in instructions
+            assert "turn:999" not in instructions
+            if outcome == "corrected":
+                items = [valid_item]
+        elif outcome == "partial":
+            items.append(valid_item)
         return JsonCompletion(
-            data={"items": [item]}, provider=self.provider, model="test-model", latency_ms=2
+            data={"items": items}, provider=self.provider, model="test-model", latency_ms=2
         )
 
     monkeypatch.setattr(OpenAICompatibleJsonClient, "complete_json", fake_model)
-    assert process_next_feedback() == AIFeedback.Status.FAILED
-    assert client.get(url).json()["error_code"] == "invalid_feedback"
-    item["evidence_ids"] = ["record:diagnosis"]
-    item["source_ids"] = [ai_feedback_textbook["id"]]
-
-    client.force_authenticate(teacher)
-    close_assignment(assignment=assignment)
-    release_url = reverse("teacher-assignment-release-feedback", kwargs={
-        "assignment_id": assignment.id,
-    })
-    assert client.post(release_url, {}, format="json").status_code == 200
-    client.force_authenticate(student)
-    assert client.post(url, {}, format="json").json()["status"] == "queued"
-    assert process_next_feedback() == AIFeedback.Status.READY
-    assert client.get(url).json()["items"][0]["evidence"][0]["label"] == "病历 · 诊断"
+    expected_status = AIFeedback.Status.FAILED if outcome == "failed" else AIFeedback.Status.READY
+    assert process_next_feedback() == expected_status
+    assert attempts == ["running", "running"]
+    assert process_next_feedback() is None
+    assert "Item 1: evidence_ids includes an ID not in the supplied keys" in caplog.text
+    assert "turn:999" not in caplog.text
+    assert client.post(url, {}, format="json").status_code == 405
+    state = client.get(url).json()
+    if outcome != "failed":
+        assert state["error_code"] == ""
+        assert [item["comment"] for item in state["items"]] == [valid_item["comment"]]
+        assert state["items"][0]["evidence"][0]["label"] == "病历 · 诊断"
+    else:
+        assert state == {"status": "failed", "items": [], "error_code": "invalid_feedback"}
 
 
 @pytest.mark.django_db

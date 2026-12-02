@@ -1486,6 +1486,30 @@ h1 {
   background: var(--clinical-surface);
 }
 
+.case-feedback-status {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--clinical-border);
+  border-radius: 10px;
+  background: #edf2f7;
+}
+
+.case-feedback-status progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--clinical-action);
+}
+
+.case-feedback-status small {
+  color: var(--clinical-muted);
+}
+
+#ai-feedback-heading {
+  margin: 0;
+  scroll-margin-top: 24px;
+}
+
 .feedback-content {
   display: grid;
   gap: 10px;

@@ -22,6 +22,10 @@ from .textbook import load_textbook
 logger = logging.getLogger(__name__)
 PROMPT_VERSION = "ai-teaching-feedback-v2"
 CATEGORIES = ("strength", "interview", "record", "reasoning")
+RETRYABLE_ERRORS = {
+    "connection_error", "empty_response", "http_408", "http_429", "invalid_feedback",
+    "invalid_json", "invalid_response", "output_truncated",
+}
 RECORD_LABELS = dict(zip(
     (*CASE_RECORD_FIELDS, "specialty_exam"),
     ("主诉", "现病史", "既往史", "家族史", "诊断", "处理", "医嘱", "专科检查"),
@@ -43,13 +47,15 @@ SYSTEM_PROMPT = """你是口腔黏膜病学模拟问诊的带教老师。
 只有可靠教材片段明确支持且该条件适用时，才能写出具体处置时限、数字阈值或剂量。
 每条必须至少引用 1 个实际存在的 evidence ID，最多 3 个。遗漏可引用最接近的对话或空病历字段。
 教材仅引用确实支持观点的片段，填入实际 source ID，每条最多 2 个。
+evidence_ids 逐字复制输入 evidence 的键，source_ids 逐字复制输入 textbook 的键。
+不要用显示标签、页码、推测的编号或原文代替键。同一条评语内的编号不得重复。
 标为 table_or_figure 的片段来自含图表的 OCR 文本，表格和单元格对应关系可能丢失。
 教材依据不足、OCR 含义不清或病例证据有冲突时，用征询或条件句，
 说明需要学员补充的证据，并令 needs_review 为 true。
 涉及临床推理的 reasoning 项必须有教材依据，待核实的 reasoning 项可以缺少教材依据。
-只返回一个 JSON 对象，格式为
-{"items":[{"category":"strength|interview|record|reasoning","comment":"一句或两句具体评语",
-"evidence_ids":["turn:3","record:present_illness"],"source_ids":[],
+category 可选 strength、interview、record 或 reasoning。只返回一个 JSON 对象，例如
+{"items":[{"category":"record","comment":"一句或两句具体评语",
+"evidence_ids":["record:present_illness"],"source_ids":[],
 "needs_review":false}]}。不输出 Markdown 和分数。"""
 
 
@@ -57,6 +63,12 @@ class AIFeedbackError(Exception):
     def __init__(self, message, code="ai_feedback_unavailable"):
         super().__init__(message)
         self.code = code
+
+
+class InvalidFeedback(AIFeedbackError):
+    def __init__(self, issues, partial_result):
+        super().__init__("; ".join(issues), "invalid_feedback")
+        self.partial_result = partial_result
 
 
 def _evidence_for(submission):
@@ -109,54 +121,62 @@ def _build_input(submission, textbook):
     return evidence, sources, json.dumps(data, ensure_ascii=False)
 
 
-def _resolve_ids(identifiers, available, minimum, maximum):
-    if (
-        not isinstance(identifiers, list)
-        or not minimum <= len(identifiers) <= maximum
-        or any(not isinstance(key, str) or key not in available for key in identifiers)
-        or len(set(identifiers)) != len(identifiers)
-    ):
-        raise ValueError("Unknown or invalid evidence/source ID")
+def _resolve_ids(identifiers, available, minimum, maximum, field):
+    if not isinstance(identifiers, list) or not minimum <= len(identifiers) <= maximum:
+        raise ValueError(f"{field} must be an array with {minimum} to {maximum} IDs")
+    if any(not isinstance(key, str) or key not in available for key in identifiers):
+        raise ValueError(f"{field} includes an ID not in the supplied keys")
+    if len(set(identifiers)) != len(identifiers):
+        raise ValueError(f"{field} includes duplicate IDs")
     return [available[key] for key in identifiers]
+
+
+def _verified_item(item, evidence, sources):
+    if not isinstance(item, dict):
+        raise ValueError("Feedback item must be an object")
+    comment = item.get("comment")
+    category = item.get("category")
+    needs_review = item.get("needs_review")
+    if (
+        category not in CATEGORIES
+        or not isinstance(comment, str)
+        or not 1 <= len(comment.strip()) <= 1000
+        or type(needs_review) is not bool
+    ):
+        raise ValueError("Invalid category, comment or needs_review")
+    evidence_ids = item.get("evidence_ids")
+    refs = _resolve_ids(evidence_ids, evidence, 1, 3, "evidence_ids")
+    citations = _resolve_ids(
+        item.get("source_ids"), sources, int(category == "reasoning" and not needs_review), 2,
+        "source_ids",
+    )
+    return {
+        "category": category,
+        "comment": comment.strip(),
+        "needs_review": needs_review,
+        "evidence": [
+            {"id": key, "label": ref["label"], "excerpt": ref["text"][:240]}
+            for key, ref in zip(evidence_ids, refs, strict=True)
+        ],
+        "sources": citations,
+    }
 
 
 def _verified_items(result, evidence, sources):
     items = result.get("items")
     if not isinstance(items, list) or not 1 <= len(items) <= 5:
-        raise ValueError("Invalid feedback item count")
+        return [], ["items must be an array with 1 to 5 feedback items"]
     verified = []
-    for item in items:
-        if not isinstance(item, dict):
-            raise ValueError("Invalid feedback item")
-        comment = item.get("comment")
-        category = item.get("category")
-        needs_review = item.get("needs_review")
-        if (
-            category not in CATEGORIES
-            or not isinstance(comment, str)
-            or not 1 <= len(comment.strip()) <= 1000
-            or type(needs_review) is not bool
-        ):
-            raise ValueError("Invalid feedback item fields")
-        evidence_ids = item.get("evidence_ids")
-        refs = _resolve_ids(evidence_ids, evidence, 1, 3)
-        citations = _resolve_ids(
-            item.get("source_ids"), sources, int(category == "reasoning" and not needs_review), 2
-        )
-        verified.append({
-            "category": category,
-            "comment": comment.strip(),
-            "needs_review": needs_review,
-            "evidence": [
-                {"id": key, "label": ref["label"], "excerpt": ref["text"][:240]}
-                for key, ref in zip(evidence_ids, refs, strict=True)
-            ],
-            "sources": citations,
-        })
-    return verified
+    issues = []
+    for index, item in enumerate(items, start=1):
+        try:
+            verified.append(_verified_item(item, evidence, sources))
+        except ValueError as error:
+            issues.append(f"Item {index}: {error}")
+    return verified, issues
 
 
-def generate_feedback(submission):
+def generate_feedback(submission, *, correction=""):
     try:
         textbook = load_textbook(settings.AI_TEXTBOOK_DIR)
     except (OSError, ValueError, KeyError) as error:
@@ -167,25 +187,33 @@ def generate_feedback(submission):
     provider = os.getenv("LLM_PROVIDER", "openai_compatible")
     if provider == "mock":
         raise AIFeedbackError("请配置用于 AI 评语的模型服务。", "configuration_error")
+    instructions = SYSTEM_PROMPT
+    if correction:
+        instructions += (
+            f"\n上一次生成未通过校验：{correction}。请重新生成整份评语。"
+            "逐条核对引用，只选择确实支持该条评语的编号。"
+            f"\nevidence_ids 可用值：{json.dumps(list(evidence))}"
+            f"\nsource_ids 可用值：{json.dumps(list(sources))}"
+        )
     completion = OpenAICompatibleJsonClient(provider=provider).complete_json(
         messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": instructions},
             {"role": "user", "content": data},
         ],
         max_tokens=3500,
         temperature=0.2,
         thinking="disabled",
     )
-    try:
-        items = _verified_items(completion.data, evidence, sources)
-    except ValueError as error:
-        raise AIFeedbackError("模型评语或引用格式无效。", "invalid_feedback") from error
-    return {
+    items, issues = _verified_items(completion.data, evidence, sources)
+    result = {
         "items": items,
         "model_id": f"{completion.provider}:{completion.model}"[:160],
         "prompt_version": PROMPT_VERSION,
         "textbook_version": textbook.version,
     }
+    if issues:
+        raise InvalidFeedback(issues, partial_result=result)
+    return result
 
 
 def process_next_feedback():
@@ -205,25 +233,41 @@ def process_next_feedback():
     job = owned.select_related("submission__session__case_version").first()
     if job is None:
         return None
-    try:
-        result = generate_feedback(job.submission)
-    except (AIFeedbackError, GatewayError) as error:
+    correction = ""
+    partial_result = {"items": []}
+    result = None
+    for attempt in (1, 2):
+        try:
+            result = generate_feedback(job.submission, correction=correction)
+        except (AIFeedbackError, GatewayError) as error:
+            detail = ""
+            if isinstance(error, InvalidFeedback):
+                correction = detail = str(error)
+                if len(error.partial_result["items"]) > len(partial_result["items"]):
+                    partial_result = error.partial_result
+            logger.warning(
+                "AI feedback job %s attempt %s failed (%s) %s", job_id, attempt, error.code, detail
+            )
+            if attempt == 1 and (error.code in RETRYABLE_ERRORS or error.code.startswith("http_5")):
+                continue
+            error_code = error.code
+        except Exception:
+            logger.exception("AI feedback job %s failed unexpectedly", job_id)
+            error_code = "generation_error"
+        break
+
+    if result is None and partial_result["items"]:
+        result = partial_result
+        logger.info("AI feedback job %s kept %s validated items", job_id, len(result["items"]))
+    if result is not None:
         owned.update(
-            status=AIFeedback.Status.FAILED, error_code=error.code, completed_at=timezone.now()
+            status=AIFeedback.Status.READY, error_code="", completed_at=timezone.now(), **result
         )
-        logger.warning("AI feedback job %s failed (%s)", job_id, error.code)
-        return AIFeedback.Status.FAILED
-    except Exception:
-        owned.update(
-            status=AIFeedback.Status.FAILED, error_code="generation_error",
-            completed_at=timezone.now(),
-        )
-        logger.exception("AI feedback job %s failed unexpectedly", job_id)
-        return AIFeedback.Status.FAILED
+        return AIFeedback.Status.READY
     owned.update(
-        status=AIFeedback.Status.READY, error_code="", completed_at=timezone.now(), **result
+        status=AIFeedback.Status.FAILED, error_code=error_code, completed_at=timezone.now()
     )
-    return AIFeedback.Status.READY
+    return AIFeedback.Status.FAILED
 
 
 def ai_feedback_state(session, *, teacher=False):
@@ -254,14 +298,3 @@ def ai_feedback_state(session, *, teacher=False):
         "items": items,
         "error_code": job.error_code if job_status == AIFeedback.Status.FAILED else "",
     }
-
-
-def retry_feedback(session):
-    if not settings.AI_FEEDBACK_ENABLED:
-        raise AIFeedbackError("当前未启用 AI 评语生成。")
-    jobs = AIFeedback.objects.filter(submission__session=session, prompt_version=PROMPT_VERSION)
-    queued = jobs.filter(status=AIFeedback.Status.FAILED).update(
-        status=AIFeedback.Status.QUEUED, error_code="", started_at=None, completed_at=None
-    )
-    if not queued and not jobs.exists():
-        raise AIFeedbackError("本次练习没有可重试的 AI 评语。")
