@@ -974,7 +974,3 @@ export async function getStudentAIFeedback(sessionId: string): Promise<AIFeedbac
   })
   return (await parseResponse<AIFeedbackState>(response)) ?? null
 }
-
-export function retryStudentAIFeedback(sessionId: string): Promise<AIFeedbackState> {
-  return mutate('POST', `/oral-sp/api/student/sessions/${sessionId}/ai-feedback/`, {})
-}
