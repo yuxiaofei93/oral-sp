@@ -12,7 +12,7 @@ import {
 } from '../api/client'
 import { ConsultationConversation } from '../ConsultationConversation'
 import { PhysicalExamDialog } from '../PhysicalExamDialog'
-import { AIFeedbackPanel } from '../AIFeedbackPanel'
+import { TeacherAIFeedbackPanel } from '../AIFeedbackPanel'
 
 const attemptNames = {
   not_started: '未开始',
@@ -181,7 +181,7 @@ export function TeacherResponses({
           </div>
         </section>
 
-        {record.ai_feedback && <AIFeedbackPanel key={record.id} sessionId={record.id} initial={record.ai_feedback} teacher />}
+        {record.ai_feedback && <TeacherAIFeedbackPanel key={record.id} sessionId={record.id} initial={record.ai_feedback} />}
         {record.assessment && record.assessment.scoring_items.length > 0 && record.status !== 'active' && (
           <section className="record-section teacher-review">
             <h3>成绩复核</h3>

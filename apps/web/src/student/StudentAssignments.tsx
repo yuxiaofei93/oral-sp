@@ -9,6 +9,7 @@ import {
   askPatient,
   completeStudentSession,
   getSessionFeedback,
+  getStudentAIFeedback,
   getStudentSession,
   listStudentAssignments,
   saveStudentCaseDraft,
@@ -18,7 +19,7 @@ import { navigate, PageNotFound, pageUrl, usePagePath, useNavigationSave } from 
 import { PatientPortrait, hasPatientPortrait } from '../PatientPortrait'
 import { ConsultationConversation, ConversationTime, MessageAvatar, MessageTime } from '../ConsultationConversation'
 import { PhysicalExamDialog } from '../PhysicalExamDialog'
-import { AIFeedbackPanel } from '../AIFeedbackPanel'
+import { AIFeedbackItems, useAIFeedback } from '../AIFeedbackPanel'
 
 const attemptNames = {
   not_started: '未开始',
@@ -129,18 +130,37 @@ function Workbench({ initialSession, feedbackReleased, onExit }: {
   const [blankFields, setBlankFields] = useState<string[] | null>(null)
   const [feedback, setFeedback] = useState<SessionFeedback | null>(null)
   const [feedbackError, setFeedbackError] = useState('')
+  const [followFeedback, setFollowFeedback] = useState(false)
   const [physicalExamOpen, setPhysicalExamOpen] = useState(false)
   const [questionBusy, setQuestionBusy] = useState(false)
   const [completionBusy, setCompletionBusy] = useState(false)
   const [error, setError] = useState('')
   const conversationRef = useRef<HTMLDivElement>(null)
   const questionInputRef = useRef<HTMLInputElement>(null)
+  const feedbackStatusRef = useRef<HTMLDivElement>(null)
+  const feedbackHeadingRef = useRef<HTMLHeadingElement>(null)
   const draftRef = useRef(initialCaseDraft)
   const localRevisionRef = useRef(0)
   const savedRevisionRef = useRef(0)
   const serverRevisionRef = useRef(initialSession.case_draft_revision)
   const saveInFlightRef = useRef<Promise<boolean> | null>(null)
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const { state: aiFeedback, loadError: aiFeedbackLoadError } = useAIFeedback(
+    session.status === 'completed' ? session.id : undefined,
+    getStudentAIFeedback,
+  )
+  const aiFeedbackReady = aiFeedback?.status === 'ready'
+
+  useEffect(() => {
+    if (followFeedback) feedbackStatusRef.current?.focus()
+  }, [followFeedback])
+
+  useEffect(() => {
+    if (followFeedback && aiFeedbackReady) {
+      feedbackHeadingRef.current?.focus({ preventScroll: true })
+      feedbackHeadingRef.current?.scrollIntoView?.({ block: 'start' })
+    }
+  }, [followFeedback, aiFeedbackReady])
 
   async function refreshSession() {
     const refreshed = await getStudentSession(session.id)
@@ -326,6 +346,7 @@ function Workbench({ initialSession, feedbackReleased, onExit }: {
       })
       serverRevisionRef.current = result.session.case_draft_revision
       setSession(result.session)
+      setFollowFeedback(result.session.status === 'completed')
       setRemaining(result.session.remaining_seconds)
       setSaveStatus('saved')
     } catch (requestError: unknown) {
@@ -356,6 +377,14 @@ function Workbench({ initialSession, feedbackReleased, onExit }: {
   const awaitingPatientFollowUp = session.messages[session.messages.length - 1]?.kind
     === 'patient_follow_up_question'
   const awaitingEndConfirmation = session.interview_status === 'awaiting_end_confirmation'
+  const aiFeedbackPending = !aiFeedback || aiFeedback.status === 'queued' || aiFeedback.status === 'running'
+  let aiFeedbackMessage = '正在获取 AI 带教评语进度…'
+  if (aiFeedbackLoadError === 'retrying') aiFeedbackMessage = '暂时无法获取评语进度，正在重新连接…'
+  else if (aiFeedbackLoadError) aiFeedbackMessage = '暂时无法读取评语状态，请稍后从练习记录查看。'
+  else if (aiFeedback?.status === 'queued') aiFeedbackMessage = '练习已提交，正在等待生成 AI 带教评语…'
+  else if (aiFeedback?.status === 'running') aiFeedbackMessage = 'AI 正在生成带教评语…'
+  else if (aiFeedback?.status === 'failed') aiFeedbackMessage = '练习已提交。本次 AI 带教评语暂未生成。'
+  else if (aiFeedback?.status === 'disabled') aiFeedbackMessage = 'AI 带教评语暂未开放。'
   const saveStatusText = session.status === 'completed'
     ? '已提交'
     : session.status === 'expired'
@@ -640,6 +669,17 @@ function Workbench({ initialSession, feedbackReleased, onExit }: {
                   </button>
                 </>
               )}
+              {session.status === 'completed' && aiFeedback !== null && (
+                <div className="case-feedback-status" ref={feedbackStatusRef} tabIndex={-1}>
+                  <p role="status">{aiFeedbackReady ? 'AI 带教评语已生成。' : aiFeedbackMessage}</p>
+                  {aiFeedbackReady ? <a href="#ai-feedback-heading">查看带教评语</a> : (
+                    aiFeedbackPending && aiFeedbackLoadError !== 'unavailable' && <>
+                      <progress aria-label="AI 带教评语生成进度" />
+                      <small>{followFeedback ? '评语生成后将自动跳转，也可稍后从练习记录查看。' : '可以稍后从练习记录查看评语。'}</small>
+                    </>
+                  )}
+                </div>
+              )}
             </form>
           </aside>
       </div>
@@ -677,8 +717,11 @@ function Workbench({ initialSession, feedbackReleased, onExit }: {
           {feedback.standard_tests.map((test) => <p key={test.code}>{test.name}：{test.result}</p>)}
         </section>
       )}
-      {session.status === 'completed' && (
-        <AIFeedbackPanel key={session.id} sessionId={session.id} />
+      {aiFeedbackReady && (
+        <section className="feedback-card ai-feedback" aria-labelledby="ai-feedback-heading">
+          <h4 id="ai-feedback-heading" ref={feedbackHeadingRef} tabIndex={-1}>AI 带教评语</h4>
+          <AIFeedbackItems items={aiFeedback.items} />
+        </section>
       )}
       {blankFields && session.status === 'active' && (
         <div className="case-submit-dialog__backdrop">
@@ -802,6 +845,7 @@ export function StudentAssignments() {
     )?.feedback_released_at)
     return (
       <Workbench
+        key={session.id}
         initialSession={session}
         feedbackReleased={feedbackReleased}
         onExit={() => { navigate(pageUrl('student', 'assignments')); setSession(null); void loadAssignments() }}

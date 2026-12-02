@@ -288,9 +288,13 @@ describe('StudentAssignments', () => {
         }), { status: 200 }))
       }
       if (url.endsWith('/session-1/ai-feedback/')) {
+        expect(init?.method).toBeUndefined()
         aiRequests += 1
         if (aiRequests === 1) {
           return Promise.resolve(Response.json({ status: 'queued', items: [], error_code: '' }))
+        }
+        if (aiRequests === 2) {
+          return Promise.resolve(Response.json({ status: 'running', items: [], error_code: '' }))
         }
         return Promise.resolve(Response.json({
           status: 'ready',
@@ -383,12 +387,17 @@ describe('StudentAssignments', () => {
     expect(screen.getByRole('textbox', { name: '诊断' })).toHaveAttribute('readonly')
     expect(screen.queryByLabelText('向患者提问')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '结束问诊并提交' })).not.toBeInTheDocument()
-    expect(await screen.findByText('AI 正在生成评语。完成后会在这里显示。')).toBeInTheDocument()
+    expect(await screen.findByText('练习已提交，正在等待生成 AI 带教评语…')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'AI 带教评语生成进度' })).not.toHaveAttribute('value')
+    expect(await screen.findByText('AI 正在生成带教评语…', {}, { timeout: 3500 })).toBeInTheDocument()
+    expect(await screen.findByText('建议补充发作时间的追问。', {}, { timeout: 3500 })).toBeInTheDocument()
     const feedbackHeading = screen.getByRole('heading', { name: 'AI 带教评语' })
     expect(screen.getByRole('textbox', { name: '医嘱' }).compareDocumentPosition(feedbackHeading))
       .toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-    expect(await screen.findByText('建议补充发作时间的追问。', {}, { timeout: 3500 })).toBeInTheDocument()
-  })
+    expect(feedbackHeading).toHaveFocus()
+    expect(screen.getByRole('link', { name: '查看带教评语' })).toHaveAttribute('href', '#ai-feedback-heading')
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+  }, 8000)
 
   it('serializes in-flight draft changes and allows a failed save to retry', async () => {
     let resolveFirstSave: ((response: Response) => void) | undefined
@@ -555,7 +564,7 @@ describe('StudentAssignments', () => {
   })
 
   it.each([
-    { name: 'shows published results directly', withResults: true },
+    { name: 'shows published results after a final AI feedback failure', withResults: true },
     { name: 'omits the results area when there are no scores or answers', withResults: false },
   ])('$name', async ({ withResults }) => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
@@ -602,6 +611,9 @@ describe('StudentAssignments', () => {
         )
       }
       if (url.endsWith('/student/sessions/session-1/ai-feedback/')) {
+        if (withResults) {
+          return Promise.resolve(Response.json({ status: 'failed', items: [], error_code: 'invalid_feedback' }))
+        }
         return Promise.resolve(new Response(null, { status: 204 }))
       }
       if (url.endsWith('/student/sessions/session-1/')) {
@@ -629,8 +641,10 @@ describe('StudentAssignments', () => {
     expect(screen.queryByRole('button', { name: '查看教师已发布反馈' })).not.toBeInTheDocument()
 
     expect(screen.queryByRole('heading', { name: 'AI 带教评语' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '生成 AI 评语' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /生成评语/ })).not.toBeInTheDocument()
     if (withResults) {
+      expect(await screen.findByText('练习已提交。本次 AI 带教评语暂未生成。')).toBeInTheDocument()
+      expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
       const results = screen.getByRole('region', { name: '已发布成绩与标准答案' })
       expect(within(results).getByText('7')).toBeInTheDocument()
       expect(within(results).getAllByText(/慢性牙周炎/).length).toBeGreaterThan(0)

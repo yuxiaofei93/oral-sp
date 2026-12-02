@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { type AIFeedbackState, TeacherAssignment } from '../api/client'
-import { AIFeedbackPanel } from '../AIFeedbackPanel'
+import { TeacherAIFeedbackPanel } from '../AIFeedbackPanel'
 import { TeacherResponses } from './TeacherResponses'
 
 const assignment: TeacherAssignment = {
@@ -49,7 +49,7 @@ describe('TeacherResponses', () => {
     const initial: AIFeedbackState = {
       status: 'ready', items, error_code: '',
     }
-    render(<AIFeedbackPanel sessionId="session-1" initial={initial} teacher />)
+    render(<TeacherAIFeedbackPanel sessionId="session-1" initial={initial} />)
     expect(screen.getByRole('link', { name: '第 1 条 · 学员' })).toHaveAttribute('href', '#consultation-turn-1')
     expect(screen.getByText('请追问发作时间。')).toBeInTheDocument()
     expect(screen.getByText('证据待补充')).toBeInTheDocument()
