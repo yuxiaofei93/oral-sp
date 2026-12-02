@@ -286,6 +286,7 @@ function Workbench({ initialSession, feedbackReleased, onExit }: {
         ? pendingQuestion
         : { content, id: requestId(), sentAt: new Date().toISOString() }
     setPendingQuestion(outgoing)
+    setQuestion('')
     setQuestionBusy(true)
     setError('')
     try {
@@ -298,9 +299,9 @@ function Workbench({ initialSession, feedbackReleased, onExit }: {
         exchange.interaction_type === 'physical_exam_released'
         || exchange.interaction_type === 'physical_exam_reopened'
       ) setPhysicalExamOpen(true)
-      setQuestion('')
       setPendingQuestion(null)
     } catch (requestError: unknown) {
+      setQuestion(question)
       setError(
         requestError instanceof ApiError
           ? `${requestError.message} 再次发送会安全重试同一条问题。`

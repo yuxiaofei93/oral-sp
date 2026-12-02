@@ -42,6 +42,7 @@ describe('StudentAssignments', () => {
 
   it('starts an assigned exam and records an idempotent patient question', async () => {
     const sessionWithPortrait = { ...session, patient_avatar_asset_id: 'portrait-middle-aged-female-1' }
+    const questionRequests: Array<{ content: string; client_message_id: string }> = []
     let resolvePatientQuestion: ((response: Response) => void) | undefined
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = String(input)
@@ -75,6 +76,7 @@ describe('StudentAssignments', () => {
       if (url.endsWith('/session-1/messages/')) {
         const body = JSON.parse(String(init?.body))
         expect(body.client_message_id).toMatch(/^question_[a-f0-9]+$/)
+        questionRequests.push(body)
         return new Promise<Response>((resolve) => {
           resolvePatientQuestion = resolve
         })
@@ -133,6 +135,7 @@ describe('StudentAssignments', () => {
     Object.defineProperty(conversation, 'scrollHeight', { configurable: true, value: 500 })
     fireEvent.change(screen.getByLabelText('向患者提问'), { target: { value: '有多久了？' } })
     fireEvent.click(screen.getByRole('button', { name: '发送问题' }))
+    expect(questionInput).toHaveValue('')
     questionInput.blur()
 
     const outgoingMessage = await screen.findByText('有多久了？')
@@ -143,6 +146,17 @@ describe('StudentAssignments', () => {
     expect(outgoingMessage.compareDocumentPosition(thinking) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getByRole('button', { name: '结束问诊并提交' })).toBeDisabled()
     expect(conversation.scrollTop).toBe(500)
+
+    await waitFor(() => expect(questionRequests).toHaveLength(1))
+    act(() => {
+      resolvePatientQuestion?.(new Response(JSON.stringify({ detail: '患者暂时无法回答。' }), { status: 503 }))
+    })
+    expect(await screen.findByText('发送未确认，可重试')).toBeInTheDocument()
+    expect(questionInput).toHaveValue('有多久了？')
+    fireEvent.click(screen.getByRole('button', { name: '发送问题' }))
+    expect(questionInput).toHaveValue('')
+    await waitFor(() => expect(questionRequests).toHaveLength(2))
+    expect(questionRequests[1]).toEqual(questionRequests[0])
 
     act(() => {
       resolvePatientQuestion?.(
@@ -158,6 +172,8 @@ describe('StudentAssignments', () => {
       )
     })
     await waitFor(() => expect(screen.getByText('差不多三年。')).toBeInTheDocument())
+    expect(questionInput).toHaveValue('')
+    expect(within(conversation).getAllByText('有多久了？')).toHaveLength(1)
     expect(within(conversation).getAllByRole('time').map((time) => time.getAttribute('datetime'))).toEqual([
       session.started_at,
       '2026-08-04T01:00:04Z',
