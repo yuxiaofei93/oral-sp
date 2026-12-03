@@ -44,7 +44,7 @@ make deploy-test  # 单独运行发布测试
 
 ## 生产发布
 
-生产环境使用单机 SQLite3。发布包由指定 Git 提交生成，包含学生端、教师端和 Django 后端。服务器按版本安装，并在切换前备份 SQLite 和私有附件。安装、更新、回滚和旧站迁移见 [生产发布手册](deploy/README.md)。
+生产环境使用单机 SQLite3。从本机运行 `python3 deploy/release.py`，选择 `install`、`update` 或 `reinstall`，一条命令完成打包、上传和部署。首次配置、日常发布和回滚见 [生产发布手册](deploy/README.md)。
 
 ## AI 带教评语
 

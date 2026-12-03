@@ -10,91 +10,70 @@
 | `/var/lib/oral-sp` | SQLite、私有附件和教材 |
 | `/var/backups/oral-sp` | SQLite 和私有附件快照，由 root 管理 |
 
-## 构建发布包
+## 1. 配置一次本机和服务器
 
-在有 Python 3.12–3.14、Git、Node.js 和 npm 的开发机或 CI 上构建。参数可以是 Git 标签、提交哈希或分支，默认使用 `HEAD`。发布版本请优先使用已推送的标签或提交哈希，便于追溯。同一个提交和目标站点的包构建一次，在发布和重试时复用。
+本机准备 Python 3.12–3.14、Git、Node.js 和 npm。服务器准备 Python 3.12–3.14、`python3-venv`、`curl`、Nginx、systemd 和 `www-data` 用户，安装后端依赖时需要能访问 pip 软件源。
 
-```sh
-python3 deploy/build-release.py HEAD --host wishine.top
-```
-
-将 `dist/oral-sp-<commit>.tar.gz` 和同名 `.sha256` 一起上传到服务器。SHA-256 用于校验文件完整性。运维工具以 root 安装依赖和管理 systemd，请通过可信来源传输发布包及校验文件。
-
-## 通过 SSH 上传
-
-在本机的 `~/.ssh/config` 配置服务器别名 `oral-sp`，`HostName` 和 `User` 填实际的 SSH 地址和登录用户。
+在本机的 `~/.ssh/config` 配置 `oral-sp`，替换 SSH 地址和用户名。下面使用密码登录。
 
 ```sshconfig
 Host oral-sp
     HostName SERVER_SSH_ADDRESS
     User DEPLOY_USER
+    PubkeyAuthentication no
 ```
 
-从仓库根目录运行下面的命令。`ref` 填构建时使用的同一个提交或标签。服务器以完整提交号归档上传，每次传输使用独立目录，重传也有自己的目录。两个文件到齐并通过校验后，终端输出服务器上的包路径。
+在本机运行 `ssh oral-sp` 确认能登录，输入 `exit` 返回本机终端。服务器的 HTTPS 站点需要能在 `127.0.0.1:443` 接收对应域名的请求。在该站点的 `server` 块加入下面一行。首次安装会创建或替换该片段，并在校验 Nginx 配置后重载。
 
-```sh
-(
-    set -eu
-    ref=HEAD
-    revision=$(git rev-parse --verify "${ref}^{commit}")
-    package="oral-sp-$revision.tar.gz"
-    test -f "dist/$package"
-    test -f "dist/$package.sha256"
-
-    inbox="incoming/oral-sp/$revision"
-    upload_dir=$(ssh oral-sp "umask 077; mkdir -p '$inbox' && mktemp -d '$inbox/upload.XXXXXXXX'")
-    scp "dist/$package" "dist/$package.sha256" "oral-sp:$upload_dir/"
-    ssh oral-sp "cd '$upload_dir' && sha256sum -c '$package.sha256' && printf '%s\n' '$upload_dir/$package'"
-)
+```nginx
+include /etc/nginx/snippets/oral-sp-locations.conf;
 ```
 
-把最后一行的路径留到发布窗口。首次安装按[首次配置服务器](#首次配置服务器)操作。已完成首次安装时，在本机执行以下命令，将路径替换为上传输出。
+已部署过 OralSP 的服务器通常已经有这个片段。默认站点域名是 `wishine.top`，其他域名在发布命令末尾加 `--host 你的域名`。也可以加 `--server 用户名@服务器地址`，直接指定 SSH 目标。
+
+### 本地配置文件
+
+想复用 SMTP 和模型配置时，在项目根目录准备一份 `site.env`。已有文件直接编辑，首次创建可以从 [生产配置模板](production.env.example) 复制。
 
 ```sh
-package_path='PASTE_UPLOADED_PACKAGE_PATH'
-ssh -t oral-sp "sudo oral-sp-release deploy '$package_path'"
+test -e site.env || install -m 600 deploy/production.env.example site.env
 ```
 
-## 首次配置服务器
+填写 SMTP 账号、密码或授权码、发件地址和模型 API Key。可以在文件顶部用 `# ORALSP_SERVER=用户@地址` 和 `# ORALSP_HOST=站点域名` 保存服务器和站点设置。改域名时也更新 `DJANGO_ALLOWED_HOSTS` 和 `DJANGO_CSRF_TRUSTED_ORIGINS`。命令行上的 `--server` 和 `--host` 优先于文件设置。
 
-以 Debian 为例，准备 Python 3.12–3.14、`python3-venv`、`curl`、Nginx、systemd 和 `www-data` 用户。服务器安装 Python 依赖时需要访问配置的 pip 软件源。
+`site.env` 由 Git 忽略。发布时它通过 SSH 单独传输，确认执行后才上传。安装和重装完成或退出后，脚本会清理服务器上的临时副本。SSH 和 `sudo` 密码仍在终端输入。
 
-在目标域名的 HTTPS `server` 块加入 `include /etc/nginx/snippets/oral-sp-locations.conf;`。服务器需要在本机 `127.0.0.1:443` 接收该域名的请求。引导脚本会安装片段并验证 Nginx 配置，再重载服务。
+## 2. 在本机执行一条发布命令
 
-登录服务器，进入上一步输出的包所在目录，填写发布包的实际文件名，验证并解出引导脚本。
+把要发布的改动提交到 Git，然后在项目根目录按当前情况选择一条命令。若本机使用项目虚拟环境，可以把 `python3` 换成 `.venv/bin/python`。
 
 ```sh
-package='oral-sp-<commit>.tar.gz'
-bootstrap=$(mktemp -d)
-sha256sum -c "$package.sha256" && tar -xzf "$package" -C "$bootstrap" deploy
+python3 deploy/release.py install    # 服务器为空，或已卸载
+python3 deploy/release.py update     # 站点正在运行，保留数据库和配置
+python3 deploy/release.py reinstall  # 停站并归档旧数据，重新安装空库
 ```
 
-首次空库部署可以直接在终端逐项填写配置。
+使用已经填写的本地配置来安装或重装时，加上 `--env ./site.env`。
 
 ```sh
-sudo python3 "$bootstrap/deploy/install-release.py" bootstrap "$package"
+python3 deploy/release.py install --env ./site.env
+python3 deploy/release.py reinstall --env ./site.env
 ```
 
-脚本从发布包读取域名和版本，依次询问 SMTP 地址、加密方式、端口、账号、密码、发件地址和患者模型。选择真实模型时会继续询问 API 地址、模型名称和 API Key。SMTP 密码和 API Key 都是普通输入，会在终端回显。确认页显示目标站点和将执行的操作，输入 `y` 后开始安装。
+脚本从当前 Git 提交打包，新包放在 `dist/<域名>/`。同一域名和版本已有通过校验的本地包时会直接复用。登录后先检查服务器的活动版本。选错安装或更新模式时，会在上传和请求 `sudo` 前退出。通过检查后，脚本上传到服务器的 `~/incoming/oral-sp/` 下，验包并显示将执行的 `sudo` 命令。你输入 `y` 后，脚本才会执行该命令，服务器的密码提示会出现在同一个终端里。
 
-也可以通过 `--env ./site.env` 指定已有配置文件，适用于非交互式发布。源文件中的引号和多行值会保留。
+- `install` 和 `reinstall` 会初始化空 SQLite 库并检查三个入口。传入 `--env` 时直接使用文件中的配置。省略时按终端提示填写 SMTP 和模型配置，或复用已写入服务器的配置。
+- `update` 会进入维护窗口，备份 SQLite 和附件，再切换版本。传入 `--env` 时只读取文件顶部的目标服务器和域名，应用使用服务器上的现有配置。
+- `reinstall` 会先停站并把旧版本、配置和数据移入私有归档，终端会显示路径。站点在填写配置和安装期间都处于下线状态。
 
-引导命令会校验发布包并准备 Python 依赖，创建共享目录，写入权限为 `600` 的 `/etc/oral-sp/production.env`，安装 Nginx 片段和 systemd 单元，再初始化空 SQLite 库，启动 API 并检查三个入口。新配置末尾的生成段负责新的 `DJANGO_SECRET_KEY`、生产模式、数据目录和默认关闭 AI 评语。日后调整这些值时请编辑生成段。
+如果重装已完成卸载，但随后安装中断，下一次用 `install` 接着安装。已写入服务器的生产配置会直接复用。
 
-此命令要求当前没有活动版本，且目标 SQLite 和私有附件目录为空。处理首次安装失败后，可以省略 `--env` 重试并复用已生成的生产配置。首次安装成功后使用 `oral-sp-release deploy` 更新。
+## 3. 验证站点
 
-## 发布与验收
-
-```sh
-sudo oral-sp-release deploy "$package"
-```
-
-脚本先验包、安装该版本的依赖并检查 Django 配置。进入维护窗口后，Nginx 对学生端、教师端和 API 返回 `503`。脚本停 API 和评语进程，对 SQLite 做一致性备份并校验，同步保存私有附件，然后执行迁移、切换活动版本和启动服务。API 就绪检查通过后恢复访问。正常重复提交同一个活动版本会直接返回。
-
-首次空库部署完成后创建管理员。
+首次空库部署完成后，在本机运行下面这条命令创建管理员。
 
 ```sh
-sudo oral-sp-release manage createsuperuser
+ssh -t oral-sp 'sudo oral-sp-release manage createsuperuser'
 ```
 
 在公网核对就绪接口，分别登录学生和教师入口，抽查任务发布、一次练习提交和附件查看。
@@ -103,7 +82,7 @@ sudo oral-sp-release manage createsuperuser
 curl --fail https://wishine.top/oral-sp/api/health/ready/
 ```
 
-## 卸载后重新安装
+## 单独卸载或打包
 
 将 [卸载脚本](uninstall-production.py) 单独传到生产服务器，在自己的终端先查看计划，再手动执行。
 
@@ -114,7 +93,7 @@ sudo python3 uninstall-production.py --apply
 
 脚本会停用 OralSP 的两个 systemd 服务，让 `/oral-sp/` 返回 `410`，然后把旧版本、SQLite、私有附件、教材和生产配置移入私有归档，终端会显示归档位置。已有的 Nginx 主站、证书和站点配置可继续使用。
 
-执行成功后，使用包含交互式安装功能的新版发布包，按[首次配置服务器](#首次配置服务器)再次执行 `bootstrap`。活动版本、数据目录和环境文件的原路径已腾出，省略 `--env` 即可逐项填写并初始化空库。
+执行成功后，在本机用 `python3 deploy/release.py install` 重新安装。只需生成发布包时，使用 `python3 deploy/build-release.py HEAD --host wishine.top`。
 
 ## 备份与恢复
 

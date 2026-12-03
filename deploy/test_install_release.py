@@ -178,6 +178,66 @@ def test_maintenance_failure_does_not_take_backup_or_stop_services(app, monkeypa
     assert not list(app.backups.iterdir())
 
 
+def test_fresh_deployment_waits_for_old_nginx_workers_to_stop_serving_410(app, monkeypatch):
+    release = installed(app, NEW)
+    events = []
+
+    def reload_nginx(*args, **kwargs):
+        assert args == ("systemctl", "reload", "nginx")
+        assert app.pending.is_file()
+        events.append("reload")
+
+    def check(host):
+        assert host == HOST and app.pending.is_file()
+        if "waiting" not in events:
+            events.append("old 410 response")
+            raise RuntimeError("Nginx did not enter maintenance for /oral-sp/student/ (HTTP 410)")
+        events.append("maintenance 503 response")
+
+    stop = app.stop
+
+    def stop_services():
+        events.append("stop services")
+        stop()
+
+    def migrate(directory, *args, **kwargs):
+        events.append("migrate")
+        records(app.database, "fresh migration")
+
+    monkeypatch.setattr(release_tool, "run", reload_nginx)
+    monkeypatch.setattr(release_tool, "time", SimpleNamespace(
+        monotonic=lambda: 0,
+        sleep=lambda seconds: events.append("waiting"),
+    ))
+    monkeypatch.setattr(app, "check_maintenance", check)
+    monkeypatch.setattr(app, "stop", stop_services)
+    monkeypatch.setattr(app, "manage", migrate)
+
+    app.transition("deploy", release=release, reload_nginx=True)
+
+    assert events == ["reload", "old 410 response", "waiting", "maintenance 503 response", "stop services", "migrate"]
+    assert records(app.database) == ["fresh migration"]
+    assert app.active_revision() == NEW and not app.pending.exists()
+
+
+def test_nginx_reload_timeout_does_not_start_migrations(app, monkeypatch):
+    release = installed(app, NEW)
+    clock = iter((0, release_tool.NGINX_RELOAD_TIMEOUT_SECONDS))
+
+    def check(host):
+        raise RuntimeError("Nginx did not enter maintenance for /oral-sp/student/ (HTTP 410)")
+
+    monkeypatch.setattr(release_tool, "run", lambda *args, **kwargs: None)
+    monkeypatch.setattr(release_tool, "time", SimpleNamespace(monotonic=lambda: next(clock)))
+    monkeypatch.setattr(app, "check_maintenance", check)
+
+    with pytest.raises(RuntimeError, match="after reload:.*HTTP 410"):
+        app.transition("deploy", release=release, reload_nginx=True)
+
+    assert not app.pending.exists() and not app.migration_guard.exists()
+    assert not app.database.exists() and app.active_revision() is None
+
+
 def test_nginx_maintenance_probe_requires_expected_header(app, monkeypatch):
     probe = release_tool.Installation.check_maintenance
     headers = "HTTP/1.1 503 Service Unavailable\n\n503"

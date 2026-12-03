@@ -20,6 +20,6 @@ web-build:
 	npm --prefix apps/web run build
 
 deploy-test:
-	.venv/bin/python -m pytest -q deploy/test_install_release.py deploy/test_uninstall_production.py
+	.venv/bin/python -m pytest -q deploy
 
 test: api-test web-test web-build deploy-test

@@ -30,6 +30,7 @@ SYSTEMD_UNITS = Path("/etc/systemd/system")
 NGINX_SNIPPET = Path("/etc/nginx/snippets/oral-sp-locations.conf")
 RELEASE_COMMAND = Path("/usr/local/sbin/oral-sp-release")
 PUBLIC_ROUTES = ("student/", "teacher/", "api/health/ready/")
+NGINX_RELOAD_TIMEOUT_SECONDS = 10
 REVISION = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 CONTENTS = ("RELEASE.json", "apps/api", "apps/web/dist", "deploy")
 
@@ -284,6 +285,18 @@ class Installation:
             if code != "503" or "x-oral-sp-maintenance: 1" not in {line.lower() for line in response}:
                 raise RuntimeError(f"Nginx did not enter maintenance for /oral-sp/{path} (HTTP {code})")
 
+    def wait_for_maintenance_after_reload(self, host):
+        # systemctl returns after signaling Nginx. Old workers may still accept requests briefly.
+        deadline = time.monotonic() + NGINX_RELOAD_TIMEOUT_SECONDS
+        while True:
+            try:
+                self.check_maintenance(host)
+                return
+            except (RuntimeError, subprocess.CalledProcessError) as error:
+                if time.monotonic() >= deadline:
+                    raise RuntimeError(f"Nginx did not finish switching to maintenance after reload: {error}") from error
+                time.sleep(0.25)
+
     def probe_nginx(self, host, path, *options):
         return run(
             "curl", "--silent", "--show-error", "--output", "/dev/null", "--write-out", "%{http_code}",
@@ -517,8 +530,10 @@ class Installation:
         try:
             if reload_nginx:
                 run("systemctl", "reload", "nginx")
+                print("Waiting for Nginx maintenance routes after reload.", flush=True)
+            check = self.wait_for_maintenance_after_reload if reload_nginx else self.check_maintenance
             for host in state["hosts"]:
-                self.check_maintenance(host)
+                check(host)
         except BaseException:
             self.pending.unlink(missing_ok=True)
             raise
