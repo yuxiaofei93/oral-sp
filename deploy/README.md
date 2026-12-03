@@ -12,7 +12,7 @@
 
 ## 1. 配置一次本机和服务器
 
-本机准备 Python 3.12–3.14、Git、Node.js 和 npm。服务器准备 Python 3.12–3.14、`python3-venv`、`curl`、Nginx、systemd 和 `www-data` 用户，安装后端依赖时需要能访问 pip 软件源。
+本机准备 Python 3.12–3.14、Git、Make、Node.js 和 npm。项目还没有 `.venv` 时，在项目根目录运行 `python3 -m venv .venv`。服务器准备 Python 3.12–3.14、`python3-venv`、`curl`、Nginx、systemd 和 `www-data` 用户，安装后端依赖时需要能访问 pip 软件源。
 
 在本机的 `~/.ssh/config` 配置 `oral-sp`，替换 SSH 地址和用户名。下面使用密码登录。
 
@@ -29,7 +29,7 @@ Host oral-sp
 include /etc/nginx/snippets/oral-sp-locations.conf;
 ```
 
-已部署过 OralSP 的服务器通常已经有这个片段。默认站点域名是 `wishine.top`，其他域名在发布命令末尾加 `--host 你的域名`。也可以加 `--server 用户名@服务器地址`，直接指定 SSH 目标。
+已部署过 OralSP 的服务器通常已经有这个片段。默认站点域名是 `wishine.top`，也可以在 `site.env` 中指定站点域名和 SSH 目标。
 
 ### 本地配置文件
 
@@ -45,28 +45,27 @@ test -e site.env || install -m 600 deploy/production.env.example site.env
 
 ## 2. 在本机执行一条发布命令
 
-把要发布的改动提交到 Git，然后在项目根目录按当前情况选择一条命令。若本机使用项目虚拟环境，可以把 `python3` 换成 `.venv/bin/python`。
+把要发布的改动提交到 Git，然后在项目根目录按当前情况选择一条命令。Make 会直接运行 `.venv/bin/python`，并自动使用根目录已有的 `site.env`。
 
 ```sh
-python3 deploy/release.py install    # 服务器为空，或已卸载
-python3 deploy/release.py update     # 站点正在运行，保留数据库和配置
-python3 deploy/release.py reinstall  # 停站并归档旧数据，重新安装空库
+make deploy-init    # 服务器为空，或已卸载
+make deploy-update  # 站点正在运行，保留数据库和配置
+make deploy-reinit  # 停站并归档旧数据，重新安装空库
 ```
 
-使用已经填写的本地配置来安装或重装时，加上 `--env ./site.env`。
+需要指定配置文件时，设置 `SITE_ENV`。
 
 ```sh
-python3 deploy/release.py install --env ./site.env
-python3 deploy/release.py reinstall --env ./site.env
+make deploy-init SITE_ENV=./site.env
 ```
 
 脚本从当前 Git 提交打包，新包放在 `dist/<域名>/`。同一域名和版本已有通过校验的本地包时会直接复用。登录后先检查服务器的活动版本。选错安装或更新模式时，会在上传和请求 `sudo` 前退出。通过检查后，脚本上传到服务器的 `~/incoming/oral-sp/` 下，验包并显示将执行的 `sudo` 命令。你输入 `y` 后，脚本才会执行该命令，服务器的密码提示会出现在同一个终端里。
 
-- `install` 和 `reinstall` 会初始化空 SQLite 库并检查三个入口。传入 `--env` 时直接使用文件中的配置。省略时按终端提示填写 SMTP 和模型配置，或复用已写入服务器的配置。
-- `update` 会进入维护窗口，备份 SQLite 和附件，再切换版本。传入 `--env` 时只读取文件顶部的目标服务器和域名，应用使用服务器上的现有配置。
+- `install` 和 `reinstall` 会初始化空 SQLite 库并检查三个入口。有本地配置文件时使用文件中的设置。缺少本地配置文件时按终端提示填写，或复用已写入服务器的配置。
+- `update` 会进入维护窗口，备份 SQLite 和附件，再切换版本。它会从本地配置读取目标服务器和域名，应用使用服务器上的现有配置。
 - `reinstall` 会先停站并把旧版本、配置和数据移入私有归档，终端会显示路径。站点在填写配置和安装期间都处于下线状态。
 
-如果重装已完成卸载，但随后安装中断，下一次用 `install` 接着安装。已写入服务器的生产配置会直接复用。
+如果重装已完成卸载，但随后安装中断，下一次用 `make deploy-init` 接着安装。希望复用已写入服务器的配置时，执行 `make deploy-init SITE_ENV=`。
 
 ## 3. 验证站点
 
@@ -93,7 +92,7 @@ sudo python3 uninstall-production.py --apply
 
 脚本会停用 OralSP 的两个 systemd 服务，让 `/oral-sp/` 返回 `410`，然后把旧版本、SQLite、私有附件、教材和生产配置移入私有归档，终端会显示归档位置。已有的 Nginx 主站、证书和站点配置可继续使用。
 
-执行成功后，在本机用 `python3 deploy/release.py install` 重新安装。只需生成发布包时，使用 `python3 deploy/build-release.py HEAD --host wishine.top`。
+执行成功后，在本机用 `make deploy-init` 重新安装。只需生成发布包时，使用 `.venv/bin/python deploy/build-release.py HEAD --host wishine.top`。
 
 ## 备份与恢复
 
