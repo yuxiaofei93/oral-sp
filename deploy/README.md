@@ -69,7 +69,7 @@ make deploy-init SITE_ENV=./site.env
 
 ## 3. 验证站点
 
-首次空库部署完成后，在本机运行下面这条命令创建管理员。
+`make deploy-init` 和 `make deploy-reinit` 确认新站上线后，会在同一终端提示填写管理员邮箱、显示名称和密码。密码输入时不回显。管理员创建中断时，站点会继续运行，可以在本机单独补做这一步。
 
 ```sh
 ssh -t oral-sp 'sudo oral-sp-release manage createsuperuser'

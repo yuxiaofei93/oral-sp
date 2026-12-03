@@ -16,6 +16,8 @@ CHECK_CURRENT = (
     f"if [ -L {CURRENT_RELEASE} ]; then readlink {CURRENT_RELEASE}; "
     f"elif [ -e {CURRENT_RELEASE} ]; then printf '%s\\n' {CURRENT_RELEASE}; fi"
 )
+CREATE_ADMIN = "sudo oral-sp-release manage createsuperuser"
+ADMIN_SETUP_FAILED = 42
 OPERATIONS = {
     "install": "全新安装并创建空 SQLite 库。",
     "update": "更新现有站点，按发布流程备份 SQLite 和附件后切换版本。",
@@ -122,6 +124,8 @@ def release_on_server(operation, server, package, revision, *, environment=None)
 
             print(f"\n{OPERATIONS[operation]}")
             print(f"服务器 {server} 将执行\n  {cd} && {action}")
+            if operation != "update":
+                print(f"确认上线后创建管理员\n  {CREATE_ADMIN}")
             if input("开始执行？[y/N] ").strip().lower() not in {"y", "yes"}:
                 print(f"已取消。发布包保留在 {server}:{upload}/")
                 return
@@ -133,7 +137,16 @@ def release_on_server(operation, server, package, revision, *, environment=None)
                 run(*scp, local_env, f"{server}:{remote_env}")
                 run(*ssh, "--", server, shlex.join(("chmod", "600", "--", remote_env)))
             active = f'test "$(readlink {CURRENT_RELEASE})" = /opt/oral-sp/releases/{revision}'
-            run(*ssh, "-tt", "--", server, f"{cd} && {action} && {active}")
+            command = f"{cd} && {action} && {active}"
+            if operation != "update":
+                notice = shlex.join(("printf", "%s\\n", "新站已上线。请填写管理员邮箱、显示名称和密码。"))
+                command += f" && {{ {notice}; {CREATE_ADMIN} || exit {ADMIN_SETUP_FAILED}; }}"
+            try:
+                run(*ssh, "-tt", "--", server, command)
+            except subprocess.CalledProcessError as error:
+                if operation != "update" and error.returncode == ADMIN_SETUP_FAILED:
+                    sys.exit(f"新站已上线，管理员创建未完成。可登录服务器后单独执行 {CREATE_ADMIN}。")
+                raise
             print(f"发布完成，活动版本 {revision}。")
         finally:
             try:

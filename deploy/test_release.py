@@ -100,7 +100,13 @@ def test_release_verifies_then_displays_the_exact_sudo_command(
         "reinstall": "sudo python3 deploy/uninstall-production.py --apply && sudo python3 deploy/install-release.py bootstrap",
     }[operation]
     assert expected in deploy[-1]
-    assert expected in capsys.readouterr().out
+    preview = capsys.readouterr().out
+    assert expected in preview
+    if operation == "update":
+        assert tool.CREATE_ADMIN not in deploy[-1] and tool.CREATE_ADMIN not in preview
+    else:
+        assert deploy[-1].index(f"/opt/oral-sp/releases/{REVISION}") < deploy[-1].index(tool.CREATE_ADMIN)
+        assert tool.CREATE_ADMIN in preview
     assert cleanup[-4:] == ("-O", "exit", "--", "oral-sp")
 
 
@@ -108,6 +114,29 @@ def test_declining_reinstall_keeps_sudo_from_running(tmp_path, monkeypatch, serv
     monkeypatch.setattr("builtins.input", lambda prompt: "")
     tool.release_on_server("reinstall", "oral-sp", tmp_path / "release.tar.gz", REVISION)
     assert not any("-tt" in command for command in server_commands)
+    assert server_commands[-1][-4:] == ("-O", "exit", "--", "oral-sp")
+
+
+def test_admin_setup_failure_reports_successful_deployment_and_keeps_cleanup(
+    tmp_path, monkeypatch, server_commands,
+):
+    record = tool.run
+
+    def abort_admin(*args, **kwargs):
+        result = record(*args, **kwargs)
+        if "-tt" in args:
+            assert f"{tool.CREATE_ADMIN} || exit {tool.ADMIN_SETUP_FAILED}" in args[-1]
+            raise subprocess.CalledProcessError(tool.ADMIN_SETUP_FAILED, args)
+        return result
+
+    monkeypatch.setattr(tool, "run", abort_admin)
+    monkeypatch.setattr("builtins.input", lambda prompt: "y")
+
+    with pytest.raises(SystemExit, match="新站已上线，管理员创建未完成"):
+        tool.release_on_server("install", "oral-sp", tmp_path / "release.tar.gz", REVISION,
+                               environment='EMAIL_HOST_PASSWORD="dummy-secret"\n')
+
+    assert server_commands[-2][-1] == f"rm -f -- {UPLOAD}/site.env"
     assert server_commands[-1][-4:] == ("-O", "exit", "--", "oral-sp")
 
 
