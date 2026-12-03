@@ -42,10 +42,11 @@ def email_configuration_check(app_configs, **kwargs):
         if "no-reply@localhost" in settings.DEFAULT_FROM_EMAIL:
             missing.append("DEFAULT_FROM_EMAIL")
         if missing:
+            missing_names = ", ".join(sorted(set(missing)))
             errors.append(
                 Error(
                     "The production SMTP configuration is incomplete.",
-                    hint=f"Set these values in .env.production: {', '.join(sorted(set(missing)))}.",
+                    hint=f"Set these production environment variables: {missing_names}.",
                     id="oral_sp.E003",
                 )
             )
