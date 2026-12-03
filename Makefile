@@ -1,4 +1,4 @@
-.PHONY: api-install api-test api-lint web-install web-test web-build test
+.PHONY: api-install api-test api-lint web-install web-test web-build deploy-test test
 
 api-install:
 	python3 -m venv .venv
@@ -19,4 +19,7 @@ web-test:
 web-build:
 	npm --prefix apps/web run build
 
-test: api-test web-test web-build
+deploy-test:
+	.venv/bin/python -m pytest -q deploy/test_install_release.py deploy/test_uninstall_production.py
+
+test: api-test web-test web-build deploy-test

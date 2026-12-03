@@ -37,9 +37,14 @@ LOCAL_TEST_LAN_IP=192.168.1.10 ./scripts/redeploy-local-test.sh
 ## 运行检查
 
 ```sh
-make test      # 后端测试、前端测试及双端构建
-make api-lint  # 后端静态检查
+make test         # 后端、前端、双端构建和发布测试
+make api-lint     # 后端静态检查
+make deploy-test  # 单独运行发布测试
 ```
+
+## 生产发布
+
+生产环境使用单机 SQLite3。发布包由指定 Git 提交生成，包含学生端、教师端和 Django 后端。服务器按版本安装，并在切换前备份 SQLite 和私有附件。安装、更新、回滚和旧站迁移见 [生产发布手册](deploy/README.md)。
 
 ## AI 带教评语
 
@@ -74,4 +79,4 @@ python3 scripts/prepare-textbook.py "/path/to/book.pdf" var/textbook --ocr /tmp/
 
 本地重部署脚本会在迁移后启动评语进程。设置 `AI_FEEDBACK_ENABLED=true` 启用生成。评语复用 `LLM_*` 模型配置，每次请求包含学员可见的模拟问诊和检查、提交病历、训练维度和检索到的少量教材正文。可以用 `AI_TEXTBOOK_DIR` 指向另一份兼容数据。
 
-生产环境解压数据后，在 `.env.production` 设置 `AI_FEEDBACK_ENABLED=true`。应用迁移后安装并启用 `deploy/oral-sp-ai-feedback.service`，同时重启 API 加载配置。也可运行 `manage.py run_ai_feedback --once` 处理当前队列。
+生产环境把教材解压到 `/var/lib/oral-sp/textbook`，在 `/etc/oral-sp/production.env` 设置 `AI_FEEDBACK_ENABLED=true`。按 [生产发布手册](deploy/README.md#ai-带教评语) 启用评语进程。

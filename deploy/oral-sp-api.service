@@ -2,27 +2,29 @@
 Description=Oral SP Django API served by Gunicorn
 Wants=network-online.target
 After=network-online.target
+ConditionPathExists=!/opt/oral-sp/migration-in-progress
 
 [Service]
 Type=simple
 User=www-data
 Group=www-data
-WorkingDirectory=/home/nick/oral-sp/apps/api
-EnvironmentFile=/home/nick/oral-sp/.env.production
+WorkingDirectory=/opt/oral-sp/current/apps/api
+EnvironmentFile=/etc/oral-sp/production.env
 Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/home/nick/oral-sp/.venv/bin/gunicorn --config /home/nick/oral-sp/deploy/gunicorn.conf.py config.wsgi:application
+ExecStart=/opt/oral-sp/current/.venv/bin/gunicorn --config /opt/oral-sp/current/deploy/gunicorn.conf.py config.wsgi:application
 ExecReload=/bin/kill -s HUP $MAINPID
 Restart=on-failure
 RestartSec=3
-KillSignal=SIGQUIT
+KillMode=mixed
+KillSignal=SIGTERM
 TimeoutStartSec=60
 TimeoutStopSec=60
 UMask=0027
 PrivateTmp=true
 ProtectHome=read-only
 ProtectSystem=strict
-ReadWritePaths=/home/nick/oral-sp/var
+ReadWritePaths=/var/lib/oral-sp
 NoNewPrivileges=true
 
 [Install]
